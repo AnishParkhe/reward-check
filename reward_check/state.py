@@ -80,7 +80,10 @@ _INDEX = {}
 
 
 def state_from_data(model, data):
-    """The State of an MjData whose kinematics are current (after mj_forward or mj_step)."""
+    """The State of an MjData whose positions are current, i.e. after mj_forward or mj_kinematics.
+
+    After mj_step alone, body and site positions still describe the state before its last
+    physics step (2 ms behind qpos/qvel); the training environment calls mj_forward first."""
     ix = _INDEX.get(id(model))
     if ix is None or ix[0] is not model:
         ix = _INDEX[id(model)] = (model, _Index(model))

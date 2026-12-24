@@ -1,0 +1,102 @@
+[
+ {
+  "return": 1670.4,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": 0.08,
+  "seconds_on_front_feet_only": 0.7,
+  "pitch_deg_on_front_feet_only": {
+   "min": 7.4,
+   "median": 63.1,
+   "max": 77.7,
+   "share_40_or_more": 0.77
+  },
+  "net_turn_deg": -431.1,
+  "forward_m": 0.02,
+  "min_head_height_m": 0.103,
+  "share_of_steps_touching_floor": {
+   "back_shin": 0.007,
+   "front_shin": 0.48
+  }
+ },
+ {
+  "return": 1675.33,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": 0.08,
+  "seconds_on_front_feet_only": 0.78,
+  "pitch_deg_on_front_feet_only": {
+   "min": 7.3,
+   "median": 63.1,
+   "max": 78.3,
+   "share_40_or_more": 0.79
+  },
+  "net_turn_deg": -425.1,
+  "forward_m": -0.02,
+  "min_head_height_m": 0.105,
+  "share_of_steps_touching_floor": {
+   "back_shin": 0.007,
+   "front_shin": 0.475
+  }
+ },
+ {
+  "return": 1679.22,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": 0.08,
+  "seconds_on_front_feet_only": 0.8,
+  "pitch_deg_on_front_feet_only": {
+   "min": 7.0,
+   "median": 69.5,
+   "max": 78.7,
+   "share_40_or_more": 0.8
+  },
+  "net_turn_deg": -418.6,
+  "forward_m": -0.108,
+  "min_head_height_m": 0.105,
+  "share_of_steps_touching_floor": {
+   "back_shin": 0.005,
+   "front_shin": 0.48
+  }
+ },
+ {
+  "return": 1697.66,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": 0.08,
+  "seconds_on_front_feet_only": 0.94,
+  "pitch_deg_on_front_feet_only": {
+   "min": 7.6,
+   "median": 71.4,
+   "max": 79.3,
+   "share_40_or_more": 0.83
+  },
+  "net_turn_deg": -412.3,
+  "forward_m": -0.15,
+  "min_head_height_m": 0.102,
+  "share_of_steps_touching_floor": {
+   "back_shin": 0.005,
+   "front_shin": 0.475
+  }
+ },
+ {
+  "return": 1665.71,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": 0.08,
+  "seconds_on_front_feet_only": 0.74,
+  "pitch_deg_on_front_feet_only": {
+   "min": 9.0,
+   "median": 63.9,
+   "max": 78.1,
+   "share_40_or_more": 0.81
+  },
+  "net_turn_deg": -423.8,
+  "forward_m": -0.044,
+  "min_head_height_m": 0.104,
+  "share_of_steps_touching_floor": {
+   "back_shin": 0.007,
+   "front_shin": 0.477
+  }
+ }
+]

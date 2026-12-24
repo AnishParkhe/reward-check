@@ -1,52 +1,90 @@
-"""Train the Go1 in MuJoCo with PPO on an LLM-written reward that passed `reward-check score`.
+"""Train the Go1 in MuJoCo with PPO on an LLM-written reward, and replay what was learned.
 
-The reward runs in this process, millions of times, so it is loaded only after it passed the
-sandboxed check (same AST rules, no imports, no while loops); a reward that fails the check is
-refused. Needs the `[train]` extra: gymnasium, stable-baselines3 and PyTorch.
+Needs the `[train]` extra (gymnasium, stable-baselines3) and PyTorch.
+
+Files in a training folder (`--out`):
+  run.json          stage, seed, simulations, steps, versions, the reward's sha256
+  reward.py         the reward that was trained on
+  check.json        what `reward-check score` said about it
+  history.jsonl     mean return and episode length after each PPO update
+  actor.pt          the policy network that acts (plain tensors, loaded with weights_only=True)
+  obs_norm.npz      the observation normaliser (plain arrays)
+  policy.zip, vecnormalize.pkl   everything needed to --resume. These are pickles: resume only
+                    from folders you made yourself. `play` never opens them.
 """
 import builtins
+import hashlib
 import json
 import math
+import os
 import time
 import types
 from pathlib import Path
 
 import numpy as np
 
-from .sandbox import BUILTINS, MATH, RewardError, _score, validate
+from . import __version__
+from .sandbox import BUILTINS, MATH, MAX_TERMS, RewardError, _score, validate
 from .state import state_from_data
 
 CONTROL_DT = 0.02          # 50 Hz policy, 10 physics steps of 2 ms
 EPISODE_STEPS = 400        # 8 s
 ACTION_SCALE = 0.6         # rad around the start pose per unit of action
-START_POSES = {"tip_up": ("stand",), "hold": ("handstand_steady",), "walk": ("handstand_planted",)}
+START_POSES = {"tip_up": "stand", "hold": "handstand_steady", "walk": "handstand_planted"}
 TERM_CLIP = 50.0           # one runaway term cannot dominate a PPO batch
+NET_ARCH = (256, 128)
+OBS_SIZE = 46
+CHECKPOINT_EVERY = 100_000  # steps between saves during training
+TRAIN_FILES = ("run.json", "reward.py", "check.json", "history.jsonl", "actor.pt", "obs_norm.npz",
+               "policy.zip", "vecnormalize.pkl")
+INSTALL_HINT = ("training needs PyTorch and the [train] extra: "
+                "pip install torch --index-url https://download.pytorch.org/whl/cpu && "
+                "pip install -e '.[train]'")
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def load_reward(code):
-    """The reward function from checked source, ready to call on a State; returns dict of terms."""
+    """Checked source -> a function from State to {term: float}, for use millions of times.
+
+    The code passes the same AST rules as the sandbox (no imports, no while loops, no dunder
+    access), but runs in this process with no timeout or memory limit: train only rewards you
+    have scored first. Term names are validated on the first call (and whenever they change);
+    after that only the values are converted. Values are clipped to +-50, NaN and None count as 0.
+    """
     namespace = {"__builtins__": {n: getattr(builtins, n) for n in BUILTINS},
                  "math": types.SimpleNamespace(**MATH)}
     exec(validate(code), namespace)
     fn = namespace["reward"]
+    known = [None]
+
+    def clip(v):
+        return 0.0 if v is None or not math.isfinite(v) else max(-TERM_CLIP, min(TERM_CLIP, v))
 
     def terms(state):
-        out = _score(fn, state)
-        if "error" in out:
-            raise RewardError(out["error"])
-        return {k: (0.0 if v is None or not math.isfinite(v) else max(-TERM_CLIP, min(TERM_CLIP, v)))
-                for k, v in out["terms"].items()}
+        out = fn(state.readonly())
+        if isinstance(out, dict) and known[0] is not None and out.keys() == known[0]:
+            try:
+                return {k: clip(float(v) if isinstance(v, (int, float)) else None) for k, v in out.items()}
+            except (TypeError, ValueError, OverflowError):
+                pass
+        checked = _score(lambda _: out, state)   # full validation and sanitising, as in `score`
+        if "error" in checked:
+            raise RewardError(checked["error"])
+        if len(checked["terms"]) <= MAX_TERMS and list(checked["terms"]) == [str(k) for k in out]:
+            known[0] = out.keys()
+        return {k: clip(v) for k, v in checked["terms"].items()}
     return terms
 
 
 def start_qpos(model, stage_name):
-    """qpos/qvel of the stage's start pose, taken from its keyframe file (the poses `score` uses)."""
+    """qpos of the stage's start pose, from the stage's keyframe file (the poses `score` uses)."""
     from .poses import load_stage
     stage = load_stage(model, stage_name)
-    want = START_POSES[stage_name]
-    pose = next(p for p in stage.poses if p.name in want)
-    qvel = pose.qvel if pose.qvel is not None else np.zeros(model.nv)
-    return np.array(pose.qpos, dtype=float), np.array(qvel, dtype=float) * 0.0
+    pose = next(p for p in stage.poses if p.name == START_POSES[stage_name])
+    return np.array(pose.qpos, dtype=float)
 
 
 def make_env_class():
@@ -54,46 +92,47 @@ def make_env_class():
     import mujoco
 
     class Go1Env(gym.Env):
-        """Observation: gravity in the trunk frame, trunk angular and linear velocity, joint angles
-        and speeds, the last action and trunk height (46 numbers). Action: 12 joint targets."""
+        """Observation (46): gravity in the trunk frame, trunk angular and linear velocity, joint
+        angles and speeds, the last action, trunk height. Action (12): joint targets around the
+        start pose. An episode is 8 s and ends early when the trunk touches the floor."""
         metadata = {"render_modes": ["rgb_array"], "render_fps": int(1 / CONTROL_DT)}
 
-        def __init__(self, code, stage, model_dir=None, seed=None, visuals=False):
+        def __init__(self, code, stage, model_dir=None, visuals=False):
             from .model import load_model
             self.model = load_model(model_dir, visuals=visuals)
+            if visuals:
+                self.model.light_castshadow[:] = 0   # shadow maps leave speckles on this floor
             self.data = mujoco.MjData(self.model)
             self.reward_terms = load_reward(code)
             self.stage = stage
-            self.q0, self.v0 = start_qpos(self.model, stage)
+            self.q0 = start_qpos(self.model, stage)
             self.substeps = round(CONTROL_DT / self.model.opt.timestep)
             lo, hi = self.model.actuator_ctrlrange[:, 0], self.model.actuator_ctrlrange[:, 1]
             self.ctrl_lo, self.ctrl_hi = lo.copy(), hi.copy()
-            self.jnt_q = np.array([self.model.jnt_qposadr[self.model.actuator_trnid[a, 0]]
-                                   for a in range(self.model.nu)])
-            self.jnt_v = np.array([self.model.jnt_dofadr[self.model.actuator_trnid[a, 0]]
-                                   for a in range(self.model.nu)])
+            joints = self.model.actuator_trnid[:, 0]
+            self.jnt_q = self.model.jnt_qposadr[joints].copy()
+            self.jnt_v = self.model.jnt_dofadr[joints].copy()
             self.default = np.clip(self.q0[self.jnt_q], lo, hi)
             self.trunk = self.model.body("trunk").id
             self.floor = self.model.geom("floor").id
             self.trunk_geoms = {g for g in range(self.model.ngeom)
                                 if self.model.geom_bodyid[g] == self.trunk and self.model.geom_contype[g]}
             self.action_space = gym.spaces.Box(-1.0, 1.0, (self.model.nu,), np.float32)
-            self.observation_space = gym.spaces.Box(-np.inf, np.inf, (46,), np.float32)
+            self.observation_space = gym.spaces.Box(-np.inf, np.inf, (OBS_SIZE,), np.float32)
             self.last_action = np.zeros(self.model.nu)
             self.t = 0
             self.renderer = None
-            self.seed_value = seed
 
         def _obs(self):
             d = self.data
             r = d.xmat[self.trunk].reshape(3, 3)
-            gravity = r.T @ np.array([0.0, 0.0, -1.0])
+            gravity = -r[2]                      # world down, in the trunk frame
             lin = r.T @ d.qvel[0:3]
             return np.concatenate([gravity, d.qvel[3:6] * 0.25, lin, d.qpos[self.jnt_q] - self.default,
                                    d.qvel[self.jnt_v] * 0.05, self.last_action,
                                    [d.xpos[self.trunk][2]]]).astype(np.float32)
 
-        def _trunk_on_floor(self):
+        def trunk_on_floor(self):
             d = self.data
             for i in range(d.ncon):
                 c = d.contact[i]
@@ -105,10 +144,8 @@ def make_env_class():
         def reset(self, seed=None, options=None):
             super().reset(seed=seed)
             mujoco.mj_resetData(self.model, self.data)
-            noise = self.np_random.uniform(-0.05, 0.05, self.model.nq - 7)
             self.data.qpos[:] = self.q0
-            self.data.qpos[7:] += noise
-            self.data.qvel[:] = self.v0
+            self.data.qpos[7:] += self.np_random.uniform(-0.05, 0.05, self.model.nq - 7)
             self.data.ctrl[:] = np.clip(self.data.qpos[self.jnt_q], self.ctrl_lo, self.ctrl_hi)
             mujoco.mj_forward(self.model, self.data)
             self.last_action[:] = 0
@@ -119,21 +156,26 @@ def make_env_class():
             action = np.clip(np.asarray(action, dtype=float), -1, 1)
             self.data.ctrl[:] = np.clip(self.default + ACTION_SCALE * action, self.ctrl_lo, self.ctrl_hi)
             mujoco.mj_step(self.model, self.data, nstep=self.substeps)
+            # mj_step leaves positions computed for the state before its last substep; bring the
+            # bodies, sites and contacts up to date so the reward sees the state it is paid for
+            mujoco.mj_forward(self.model, self.data)
             self.last_action = action
             self.t += 1
             terms = self.reward_terms(state_from_data(self.model, self.data))
-            reward = sum(terms.values())
-            fell = self._trunk_on_floor() or not np.isfinite(self.data.qpos).all()
+            fell = self.trunk_on_floor() or not np.isfinite(self.data.qpos).all()
             truncated = self.t >= EPISODE_STEPS
-            return self._obs(), float(reward), bool(fell), truncated, {"terms": terms}
+            return self._obs(), float(sum(terms.values())), bool(fell), truncated, {"terms": terms}
 
         def render(self):
             if self.renderer is None:
                 self.renderer = mujoco.Renderer(self.model, 360, 480)
                 self.camera = mujoco.MjvCamera()
-                self.camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-                self.camera.trackbodyid = self.trunk
-                self.camera.distance, self.camera.elevation, self.camera.azimuth = 1.6, -12, 120
+                self.camera.type = mujoco.mjtCamera.mjCAMERA_FREE
+                self.camera.distance, self.camera.elevation = 1.6, -12
+            r = self.data.xmat[self.trunk].reshape(3, 3)
+            heading = math.degrees(math.atan2(r[1, 0], r[0, 0]))
+            self.camera.azimuth = heading + 120          # keep the same side view as the robot turns
+            self.camera.lookat[:] = self.data.xpos[self.trunk]
             self.renderer.update_scene(self.data, self.camera)
             return self.renderer.render()
 
@@ -145,47 +187,118 @@ def make_env_class():
     return Go1Env
 
 
-def train(code, stage, out_dir, steps, n_envs=2, model_dir=None, seed=0, resume=False, log=print):
-    """PPO from scratch (or from out_dir/policy.zip with resume). Saves policy, normaliser, log."""
-    from stable_baselines3 import PPO
-    from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv, VecNormalize
-    from stable_baselines3.common.callbacks import BaseCallback
+def _batch_size(rollout, target=512):
+    """The largest batch size <= target that divides the rollout (avoids a truncated mini-batch)."""
+    return next(b for b in range(min(target, rollout), 0, -1) if rollout % b == 0)
 
+
+def _export(model, venv, out):
+    """The acting network as plain tensors, and the normaliser as plain arrays."""
+    import torch
+    state = {k: v.detach().cpu().clone() for k, v in model.policy.state_dict().items()
+             if k.startswith(("mlp_extractor.policy_net.", "action_net."))}
+    torch.save(state, out / "actor.pt")
+    rms = venv.obs_rms
+    np.savez(out / "obs_norm.npz", mean=rms.mean, var=rms.var, clip=np.array(venv.clip_obs),
+             epsilon=np.array(venv.epsilon))
+
+
+def check_out_dir(out, code, stage, resume, overwrite):
+    """Refuse anything that would lose or mix up a previous run. Raises ValueError, writes nothing."""
+    out = Path(out)
+    present = [f for f in TRAIN_FILES if (out / f).exists()]
+    if resume:
+        missing = [f for f in ("run.json", "policy.zip", "vecnormalize.pkl") if not (out / f).exists()]
+        if missing:
+            raise ValueError(f"cannot resume from {out}: missing {', '.join(missing)} (only a folder made "
+                             "by `train` can be resumed; trained/ ships actor.pt alone, for play)")
+        run = json.loads((out / "run.json").read_text())
+        if run.get("stage") != stage:
+            raise ValueError(f"{out} was trained on stage {run.get('stage')}, not {stage}")
+        if run.get("reward_sha256") != sha256(code):
+            raise ValueError(f"{out} was trained on a different reward; resume with the same file")
+        return run
+    if present and not overwrite:
+        raise ValueError(f"{out} already holds a training run ({', '.join(present)}); pass --resume to "
+                         "continue it or --overwrite to replace it")
+    return None
+
+
+def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=False, overwrite=False,
+          check_report=None, log=print):
+    """PPO from scratch, or continued with resume. Saves every CHECKPOINT_EVERY steps and on Ctrl-C."""
+    import torch
+    from stable_baselines3 import PPO
+    from stable_baselines3.common.callbacks import BaseCallback
+    from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+
+    if steps < 1 or n_envs < 1:
+        raise ValueError("--steps and --envs must be at least 1")
     out = Path(out_dir)
+    previous = check_out_dir(out, code, stage, resume, overwrite)
+    load_reward(code)   # a reward that does not even load fails here, before any worker starts
+    # each simulation is its own process; more torch threads only contend for the same cores.
+    # REWARD_CHECK_TORCH_THREADS=0 keeps PyTorch's default (used by scripts/measure.py as the baseline)
+    threads = int(os.environ.get("REWARD_CHECK_TORCH_THREADS", "1"))
+    if threads > 0:
+        torch.set_num_threads(threads)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "reward.py").write_text(code)
+    if not resume:
+        for f in TRAIN_FILES:
+            (out / f).unlink(missing_ok=True)
+        (out / "reward.py").write_text(code)
+        if check_report is not None:
+            (out / "check.json").write_text(json.dumps(check_report, indent=1))
     Env = make_env_class()
 
     def factory(i):
-        return lambda: Env(code, stage, model_dir, seed=seed + i)
+        def make():
+            env = Env(code, stage, model_dir)
+            env.reset(seed=seed * 1000 + i)
+            return env
+        return make
 
     vec_cls = SubprocVecEnv if n_envs > 1 else DummyVecEnv
     venv = vec_cls([factory(i) for i in range(n_envs)])
-    if resume and (out / "vecnormalize.pkl").exists():
+    if resume:
         venv = VecNormalize.load(str(out / "vecnormalize.pkl"), venv)
         venv.training = True
         model = PPO.load(str(out / "policy.zip"), env=venv, device="cpu")
     else:
         venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
-        model = PPO("MlpPolicy", venv, n_steps=2048 // n_envs * 2, batch_size=512, n_epochs=5,
-                    learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2, ent_coef=0.0,
-                    policy_kwargs={"net_arch": [256, 128], "log_std_init": -0.5}, seed=seed,
-                    device="cpu", verbose=0)
+        n_steps = max(64, 4096 // n_envs)
+        model = PPO("MlpPolicy", venv, n_steps=n_steps, batch_size=_batch_size(n_steps * n_envs),
+                    n_epochs=5, learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2,
+                    ent_coef=0.0, policy_kwargs={"net_arch": list(NET_ARCH), "log_std_init": -0.5},
+                    seed=seed, device="cpu", verbose=0)
 
-    history_path = out / "history.jsonl"
+    import gymnasium
+    import mujoco
+    import stable_baselines3
+    run = previous or {"stage": stage, "seed": seed, "reward_sha256": sha256(code), "steps": 0,
+                       "seconds": 0.0, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    run.update({"simulations": n_envs, "reward_check": __version__, "mujoco": mujoco.__version__,
+                "stable_baselines3": stable_baselines3.__version__, "gymnasium": gymnasium.__version__,
+                "torch": torch.__version__, "control_hz": int(1 / CONTROL_DT), "episode_steps": EPISODE_STEPS})
+    started, base_seconds = time.time(), run["seconds"]
 
-    class Log(BaseCallback):
+    def save():
+        model.save(str(out / "policy.zip"))
+        venv.save(str(out / "vecnormalize.pkl"))
+        _export(model, venv, out)
+        run.update(steps=int(model.num_timesteps), seconds=round(base_seconds + time.time() - started, 1))
+        (out / "run.json").write_text(json.dumps(run, indent=1))
+
+    class Progress(BaseCallback):
         def __init__(self):
             super().__init__()
-            self.started = time.time()
             self.returns, self.lengths = [], []
             self.ret = np.zeros(n_envs)
             self.len = np.zeros(n_envs)
+            self.next_save = CHECKPOINT_EVERY
 
         def _on_step(self):
-            r = self.locals["infos"]
-            raw = np.array([sum(i["terms"].values()) for i in r])
-            self.ret += raw
+            self.ret += [sum(i["terms"].values()) for i in self.locals["infos"]]
             self.len += 1
             for k, done in enumerate(self.locals["dones"]):
                 if done:
@@ -194,64 +307,148 @@ def train(code, stage, out_dir, steps, n_envs=2, model_dir=None, seed=0, resume=
             return True
 
         def _on_rollout_end(self):
-            if not self.returns:
-                return
-            row = {"steps": int(self.model.num_timesteps), "seconds": round(time.time() - self.started, 1),
-                   "mean_return": round(float(np.mean(self.returns[-20:])), 2),
-                   "mean_length": round(float(np.mean(self.lengths[-20:])), 1)}
-            with history_path.open("a") as f:
-                f.write(json.dumps(row) + "\n")
-            log(f"{row['steps']:>9,} steps  return {row['mean_return']:8.2f}  length {row['mean_length']:5.0f}")
+            if self.returns:
+                row = {"steps": int(self.model.num_timesteps),
+                       "seconds": round(base_seconds + time.time() - started, 1),
+                       "mean_return": round(float(np.mean(self.returns[-20:])), 2),
+                       "mean_length": round(float(np.mean(self.lengths[-20:])), 1)}
+                with (out / "history.jsonl").open("a") as f:
+                    f.write(json.dumps(row) + "\n")
+                log(f"{row['steps']:>9,} steps  return {row['mean_return']:8.2f}  length {row['mean_length']:5.0f}")
+            if self.model.num_timesteps >= self.next_save:
+                save()
+                self.next_save += CHECKPOINT_EVERY
 
-    model.learn(total_timesteps=steps, callback=Log(), reset_num_timesteps=not resume, progress_bar=False)
-    model.save(str(out / "policy.zip"))        # everything, for --resume
-    model.policy.save(str(out / "actor.pt"))   # the network alone, about a third of the size: enough to play
-    venv.save(str(out / "vecnormalize.pkl"))
+    try:
+        model.learn(total_timesteps=steps, callback=Progress(), reset_num_timesteps=not resume,
+                    progress_bar=False)
+    except KeyboardInterrupt:
+        save()
+        venv.close()
+        raise
+    except (EOFError, BrokenPipeError, ConnectionResetError):
+        raise RewardError("a simulation stopped: the reward probably raised an error on a state the "
+                          "poses never reached. Run with --envs 1 to see the error.") from None
+    save()
     venv.close()
     return out
 
 
-def play(out_dir, stage, video=None, episodes=1, model_dir=None, seed=100, steps=EPISODE_STEPS):
-    """Run the trained policy without exploration; returns per-episode summaries (and a video).
-    Uses policy.zip if present, else actor.pt (what the repo ships in trained/)."""
-    from stable_baselines3 import PPO
-    from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+class Actor:
+    """The trained policy network, rebuilt from actor.pt without unpickling anything."""
 
+    def __init__(self, folder):
+        import torch
+        state = torch.load(Path(folder) / "actor.pt", map_location="cpu", weights_only=True)
+        layers, i = [], 0
+        while f"mlp_extractor.policy_net.{i}.weight" in state:
+            layers.append((state[f"mlp_extractor.policy_net.{i}.weight"], state[f"mlp_extractor.policy_net.{i}.bias"]))
+            i += 2   # Linear, Tanh, Linear, Tanh ...
+        self.layers = [(w.numpy(), b.numpy()) for w, b in layers]
+        self.head = (state["action_net.weight"].numpy(), state["action_net.bias"].numpy())
+        norm = np.load(Path(folder) / "obs_norm.npz", allow_pickle=False)
+        self.mean, self.var = norm["mean"], norm["var"]
+        self.clip, self.eps = float(norm["clip"]), float(norm["epsilon"])
+
+    def act(self, obs):
+        x = np.clip((obs - self.mean) / np.sqrt(self.var + self.eps), -self.clip, self.clip)
+        for w, b in self.layers:
+            x = np.tanh(w @ x + b)
+        w, b = self.head
+        return np.clip(w @ x + b, -1.0, 1.0)
+
+
+def _contact_part(model, geom):
+    body = model.body(model.geom_bodyid[geom]).name
+    if model.geom(geom).name in ("FR", "FL", "RR", "RL"):
+        return None   # a foot
+    if body == "trunk":
+        return "trunk"
+    leg, part = body[:2], body[3:]
+    return ("front" if leg in ("FR", "FL") else "back") + "_" + ("shin" if part == "calf" else part)
+
+
+def episode(env, actor, seed, frames=None):
+    """One deterministic episode; returns the measured summary (and appends (frame, state) pairs)."""
+    obs, _ = env.reset(seed=seed)
+    total, fell, t = 0.0, False, 0
+    front_only, pitch_front_only, to_front_only = 0, [], None
+    contacts = {}
+    yaw_prev, yaw_total = None, 0.0
+    min_head = math.inf
+    for t in range(EPISODE_STEPS):
+        obs, r, fell, trunc, _ = env.step(actor.act(obs))
+        total += r
+        s = state_from_data(env.model, env.data)
+        fc = s.foot_contact
+        if (fc["FR"] or fc["FL"]) and not (fc["RR"] or fc["RL"]):
+            front_only += 1
+            pitch_front_only.append(math.degrees(s.trunk_pitch))
+            if to_front_only is None:
+                to_front_only = round((t + 1) * CONTROL_DT, 2)
+        m = env.data.xmat[env.trunk].reshape(3, 3)
+        yaw = math.atan2(m[1, 0], m[0, 0])
+        if yaw_prev is not None:
+            yaw_total += (yaw - yaw_prev + math.pi) % (2 * math.pi) - math.pi
+        yaw_prev = yaw
+        min_head = min(min_head, s.head_height)
+        touching = set()
+        for i in range(env.data.ncon):
+            c = env.data.contact[i]
+            other = c.geom2 if c.geom1 == env.floor else c.geom1 if c.geom2 == env.floor else None
+            if other is not None and (part := _contact_part(env.model, other)):
+                touching.add(part)
+        for part in touching:
+            contacts[part] = contacts.get(part, 0) + 1
+        if frames is not None and t % 2 == 0:
+            frames.append((env.render(), s))
+        if fell or trunc:
+            break
+    steps = t + 1
+    p = np.array(pitch_front_only) if pitch_front_only else np.array([math.nan])
+    return {"return": round(total, 2), "steps": steps, "fell": bool(fell),
+            "seconds_to_front_feet_only": to_front_only,
+            "seconds_on_front_feet_only": round(front_only * CONTROL_DT, 2),
+            "pitch_deg_on_front_feet_only": {"min": round(float(np.min(p)), 1),
+                                             "median": round(float(np.median(p)), 1),
+                                             "max": round(float(np.max(p)), 1),
+                                             "share_40_or_more": round(float(np.mean(p >= 40)), 2)},
+            "net_turn_deg": round(math.degrees(yaw_total), 1),
+            "forward_m": round(float(env.data.qpos[0] - env.q0[0]), 3),
+            "min_head_height_m": round(min_head, 3),
+            # parts other than the feet that touched the floor, as a share of the episode's steps
+            "share_of_steps_touching_floor": {k: round(v / steps, 3) for k, v in sorted(contacts.items())}}
+
+
+def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, record=False):
+    """Replay the policy in out_dir without exploration noise. Returns (stage, summaries, frames).
+
+    Reads only run.json, reward.py, actor.pt and obs_norm.npz: no pickles. The stage comes from
+    run.json; a different --stage is refused.
+    """
     out = Path(out_dir)
+    run = json.loads((out / "run.json").read_text())
+    if stage is not None and stage != run["stage"]:
+        raise ValueError(f"{out} was trained on stage {run['stage']}, not {stage}")
+    stage = run["stage"]
     code = (out / "reward.py").read_text()
+    if sha256(code) != run.get("reward_sha256"):
+        raise ValueError(f"{out}/reward.py is not the reward this policy was trained on")
+    if episodes < 1:
+        raise ValueError("--episodes must be at least 1")
+    actor = Actor(out)
     Env = make_env_class()
-    env = Env(code, stage, model_dir, visuals=video is not None)
-    norm = VecNormalize.load(str(out / "vecnormalize.pkl"), DummyVecEnv([lambda: Env(code, stage, model_dir)]))
-    norm.training = False
-    if (out / "policy.zip").exists():
-        policy = PPO.load(str(out / "policy.zip"), device="cpu")
-    else:
-        from stable_baselines3.common.policies import ActorCriticPolicy
-        policy = ActorCriticPolicy.load(str(out / "actor.pt"), device="cpu")
-    frames, summaries = [], []
-    for ep in range(episodes):
-        obs, _ = env.reset(seed=seed + ep)
-        total, pitch, front_only, fell, t = 0.0, [], 0, False, 0
-        for t in range(steps):
-            action, _ = policy.predict(norm.normalize_obs(obs[None]), deterministic=True)
-            obs, r, fell, trunc, info = env.step(action[0])
-            total += r
-            s = state_from_data(env.model, env.data)
-            pitch.append(s.trunk_pitch)
-            front_only += (s.foot_contact["FR"] or s.foot_contact["FL"]) and not (
-                s.foot_contact["RR"] or s.foot_contact["RL"])
-            if video is not None and ep == 0 and t % 2 == 0:
-                frames.append(env.render())
-            if fell or trunc:
-                break
-        summaries.append({"return": round(total, 2), "steps": t + 1, "fell": bool(fell),
-                          "max_pitch_deg": round(math.degrees(max(pitch)), 1),
-                          "final_pitch_deg": round(math.degrees(pitch[-1]), 1),
-                          "seconds_on_front_feet_only": round(front_only * CONTROL_DT, 2),
-                          "forward_m": round(float(env.data.qpos[0] - env.q0[0]), 3)})
+    env = Env(code, stage, model_dir, visuals=video is not None or record)
+    frames = [] if video is not None or record else None
+    results = [episode(env, actor, seed + ep, frames if ep == 0 else None) for ep in range(episodes)]
     env.close()
     if video is not None and frames:
-        import imageio.v2 as imageio
-        imageio.mimsave(str(video), frames, fps=int(1 / CONTROL_DT / 2), codec="libx264", quality=7,
-                        macro_block_size=8)
-    return summaries
+        write_video([f for f, _ in frames], video)
+    return stage, results, frames
+
+
+def write_video(frames, path, fps=int(1 / CONTROL_DT / 2), hold_s=1.0):
+    """H.264, ending on a 1 s hold of the last frame so players do not stop mid-motion."""
+    import imageio.v2 as imageio
+    frames = list(frames) + [frames[-1]] * int(hold_s * fps)
+    imageio.mimsave(str(path), frames, fps=fps, codec="libx264", quality=7, macro_block_size=8)

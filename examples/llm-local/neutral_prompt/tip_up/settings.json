@@ -1,0 +1,9 @@
+{
+ "server": "openai",
+ "model": "qwen2.5-coder-7b",
+ "url": "http://127.0.0.1:8080",
+ "temperature": null,
+ "rounds": 3,
+ "stage": "tip_up",
+ "reward_check": "0.3.0"
+}

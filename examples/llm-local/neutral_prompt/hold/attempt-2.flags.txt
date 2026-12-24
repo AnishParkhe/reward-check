@@ -1,0 +1,5 @@
+WRONG ORDER: back_legs_low (0.97) beats handstand_steady (0.42)
+WRONG ORDER: headstand (0.66) beats handstand_steady (0.42)
+WRONG ORDER: over_vertical (0.73) beats handstand_steady (0.42)
+WRONG ORDER: nose_down (0.16) beats handstand_wobbly (-0.95)
+WRONG ORDER: stand (0.00) beats tipping (-0.97)

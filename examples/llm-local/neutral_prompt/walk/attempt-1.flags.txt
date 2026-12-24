@@ -1,0 +1,25 @@
+WRONG ORDER: stand (0.00) beats handstand_planted (-6.11)
+WRONG ORDER: nose_down (-4.19) beats handstand_planted (-6.11)
+WRONG ORDER: headstand (-6.11) ties with handstand_planted (-6.11), within the 0.11 margin
+WRONG ORDER: handstand_shallow (-3.93) beats handstand_planted (-6.11)
+WRONG ORDER: back_legs_low (-6.11) ties with handstand_planted (-6.11), within the 0.11 margin
+WRONG ORDER: handstand_hop (-6.11) ties with handstand_planted (-6.11), within the 0.11 margin
+WRONG ORDER: handstand_rocking (-6.11) ties with handstand_planted (-6.11), within the 0.11 margin
+WRONG ORDER: handstand_planted (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: handstand_step_backward (-6.41) ties with handstand_step_left (-6.41), within the 0.11 margin
+WRONG ORDER: handstand_step_in_place (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: handstand_step_reversing (-6.41) ties with handstand_step_left (-6.41), within the 0.11 margin
+WRONG ORDER: handstand_planted (-6.11) beats handstand_step_right (-6.41)
+WRONG ORDER: handstand_step_backward (-6.41) ties with handstand_step_right (-6.41), within the 0.11 margin
+WRONG ORDER: handstand_step_in_place (-6.11) beats handstand_step_right (-6.41)
+WRONG ORDER: handstand_step_reversing (-6.41) ties with handstand_step_right (-6.41), within the 0.11 margin
+WRONG ORDER: stand (0.00) beats handstand_step_in_place (-6.11)
+WRONG ORDER: nose_down (-4.19) beats handstand_step_in_place (-6.11)
+WRONG ORDER: stand (0.00) beats handstand_step_left (-6.41)
+WRONG ORDER: handstand_hop (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: handstand_rocking (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: handstand_shallow (-3.93) beats handstand_step_left (-6.41)
+WRONG ORDER: back_legs_low (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: headstand (-6.11) beats handstand_step_left (-6.41)
+WRONG ORDER: nose_down (-4.19) beats handstand_step_left (-6.41)
+UNUSED (0 on every pose): handstand

@@ -35,22 +35,25 @@ def _post(url, body, headers=None, timeout=600):
         raise LLMError(f"{url}: {e}") from None
 
 
-def ollama_generate(prompt, model, url=OLLAMA_URL):
-    reply = _post(_with_scheme(url).rstrip("/") + "/api/generate",
-                  {"model": model, "prompt": prompt, "stream": False})
+def ollama_generate(prompt, model, url=OLLAMA_URL, temperature=None):
+    body = {"model": model, "prompt": prompt, "stream": False}
+    if temperature is not None:
+        body["options"] = {"temperature": temperature}
+    reply = _post(_with_scheme(url).rstrip("/") + "/api/generate", body)
     try:
         return str(reply["response"])
     except (KeyError, TypeError):
         raise LLMError(f"unexpected reply from Ollama: {str(reply)[:200]}") from None
 
 
-def openai_generate(prompt, model, url):
+def openai_generate(prompt, model, url, temperature=None):
     """`url` is the server root or its /v1 base. Sends $OPENAI_API_KEY if it is set."""
     base = _with_scheme(url).rstrip("/").removesuffix("/v1")
     key = os.environ.get("OPENAI_API_KEY")
-    reply = _post(base + "/v1/chat/completions",
-                  {"model": model, "messages": [{"role": "user", "content": prompt}]},
-                  {"Authorization": f"Bearer {key}"} if key else None)
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}]}
+    if temperature is not None:
+        body["temperature"] = temperature
+    reply = _post(base + "/v1/chat/completions", body, {"Authorization": f"Bearer {key}"} if key else None)
     try:
         return str(reply["choices"][0]["message"]["content"])
     except (KeyError, IndexError, TypeError):

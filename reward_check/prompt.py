@@ -4,13 +4,11 @@ from .state import FIELDS
 
 EXAMPLE = """```python
 def reward(s):
-    # Task: "stand still on all four legs"
-    speed = math.sqrt(sum(v * v for v in s.base_lin_vel))
+    # Task: "bend every knee to -1.5 rad and keep the joints still"
+    knees = [s.joint_pos[leg + "_calf_joint"] for leg in ("FR", "FL", "RR", "RL")]
     return {
-        "level": math.exp(-4.0 * s.trunk_pitch ** 2 - 4.0 * s.trunk_roll ** 2),
-        "height": -abs(s.trunk_height - 0.27),
-        "feet_down": 0.25 * sum(s.foot_contact.values()),
-        "still": -0.5 * speed,
+        "knee_angle": -sum(abs(k + 1.5) for k in knees),
+        "joints_still": -0.01 * sum(v * v for v in s.joint_vel.values()),
     }
 ```"""
 
@@ -35,7 +33,7 @@ Rules:
 - Only `math` may be used (already imported) plus: {', '.join(BUILTINS)}.
 - No other imports, no while loops, no classes, no attributes starting with an underscore.
 
-Example of the format, for a different task:
+Example of the format only, for an unrelated task (do not reuse its terms):
 
 {EXAMPLE}
 """

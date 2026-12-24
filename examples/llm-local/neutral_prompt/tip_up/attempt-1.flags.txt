@@ -1,0 +1,10 @@
+WRONG ORDER: level_back_legs_tucked (-5.00) ties with back_feet_up (-5.00), within the 0.15 margin
+WRONG ORDER: weight_forward (0.00) beats back_feet_up (-5.00)
+WRONG ORDER: stand (0.00) ties with weight_forward (0.00), within the 0.15 margin
+WRONG ORDER: stand (0.00) beats back_feet_up (-5.00)
+WRONG ORDER: bow (0.00) beats back_feet_up (-5.00)
+WRONG ORDER: tipping_sideways (-5.00) ties with back_feet_up (-5.00), within the 0.15 margin
+WRONG ORDER: lunging (-5.00) ties with back_feet_up (-5.00), within the 0.15 margin
+WRONG ORDER: over_vertical (-5.00) ties with back_feet_up (-5.00), within the 0.15 margin
+WRONG ORDER: nose_down (-4.57) beats back_feet_up (-5.00)
+UNUSED (0 on every pose): trunk_pitch_forward

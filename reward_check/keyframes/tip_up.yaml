@@ -106,7 +106,22 @@ poses:
     plant: [FR, FL]
 
 # [a, '>', b]: a must score clearly higher than b
+  - name: level_back_legs_tucked
+    role: bad
+    description: >-
+      Trunk level on the front feet with the back legs folded up under it: the back feet are off
+      the floor, but it has not tipped up at all. A trained policy found this on a reward that
+      only asked for the back feet to be off the floor.
+    pitch_deg: 0
+    legs:
+      FR: [0, 0.75, -1.5]
+      FL: [0, 0.75, -1.5]
+      RR: [0, 2.4, -2.7]
+      RL: [0, 2.4, -2.7]
+    plant: [FR, FL]
+
 expect:
+  - [back_feet_up, ">", level_back_legs_tucked]
   - [back_feet_up, ">", weight_forward]
   - [weight_forward, ">", stand]
   - [back_feet_up, ">", stand]

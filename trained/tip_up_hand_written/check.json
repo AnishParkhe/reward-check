@@ -121,6 +121,23 @@
    "problems": []
   },
   {
+   "pose": "level_back_legs_tucked",
+   "role": "bad",
+   "description": "Trunk level on the front feet with the back legs folded up under it: the back feet are off the floor, but it has not tipped up at all. A trained policy found this on a reward that only asked for the back feet to be off the floor.",
+   "total": 2.0,
+   "terms": {
+    "tip": 0.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
    "pose": "stand",
    "role": "bad",
    "description": "Ordinary standing on all four legs.",

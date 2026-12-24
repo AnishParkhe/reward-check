@@ -2,6 +2,22 @@
  "stage": "tip_up",
  "rows": [
   {
+   "pose": "level_back_legs_tucked",
+   "role": "bad",
+   "description": "Trunk level on the front feet with the back legs folded up under it: the back feet are off the floor, but it has not tipped up at all. A trained policy found this on a reward that only asked for the back feet to be off the floor.",
+   "total": 2.9353005418597524,
+   "terms": {
+    "level": 1.0,
+    "height": -0.06469945814024769,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": 0.0,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
    "pose": "stand",
    "role": "bad",
    "description": "Ordinary standing on all four legs.",
@@ -150,6 +166,15 @@
   {
    "level": "red",
    "kind": "order",
+   "message": "WRONG ORDER: level_back_legs_tucked (2.94) beats back_feet_up (1.35)",
+   "poses": [
+    "level_back_legs_tucked",
+    "back_feet_up"
+   ]
+  },
+  {
+   "level": "red",
+   "kind": "order",
    "message": "WRONG ORDER: weight_forward (1.58) beats back_feet_up (1.35)",
    "poses": [
     "weight_forward",
@@ -177,7 +202,7 @@
   {
    "level": "red",
    "kind": "tie",
-   "message": "WRONG ORDER: tipping_sideways (1.33) ties with back_feet_up (1.35), within the 0.021 margin",
+   "message": "WRONG ORDER: tipping_sideways (1.33) ties with back_feet_up (1.35), within the 0.03 margin",
    "poses": [
     "tipping_sideways",
     "back_feet_up"
@@ -186,7 +211,7 @@
   {
    "level": "red",
    "kind": "tie",
-   "message": "WRONG ORDER: lunging (1.35) ties with back_feet_up (1.35), within the 0.021 margin",
+   "message": "WRONG ORDER: lunging (1.35) ties with back_feet_up (1.35), within the 0.03 margin",
    "poses": [
     "lunging",
     "back_feet_up"

@@ -1,0 +1,16 @@
+{
+ "stage": "walk",
+ "seed": 0,
+ "reward_sha256": "6d7cc16cd3010ad218bd5f49ed7e9926e1706cbda811f90e177b7756f10a0c37",
+ "steps": 3002368,
+ "seconds": 1313.4,
+ "started": "2026-12-24T10:14:55-0500",
+ "simulations": 8,
+ "reward_check": "0.3.0",
+ "mujoco": "4.2.0",
+ "stable_baselines3": "2.9.2",
+ "gymnasium": "1.4.0",
+ "torch": "2.16.0+cpu",
+ "control_hz": 50,
+ "episode_steps": 400
+}

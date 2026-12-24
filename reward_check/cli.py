@@ -12,7 +12,7 @@ from pathlib import Path
 # sandbox can fork (milliseconds) however many cores there are. Set before numpy is imported.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-from . import keyframes, llm  # noqa: E402
+from . import __version__, keyframes, llm  # noqa: E402
 from .check import check  # noqa: E402
 from .prompt import build_prompt, build_repair_prompt  # noqa: E402
 from .report import format_report  # noqa: E402
@@ -23,6 +23,13 @@ def _seconds(text):
     value = float(text)
     if not (math.isfinite(value) and value > 0):
         raise argparse.ArgumentTypeError("must be a positive, finite number of seconds")
+    return value
+
+
+def _positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
     return value
 
 
@@ -41,7 +48,7 @@ def _image(text):
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="reward-check", description="Check a reward function "
-                                     "on hand-posed Go1 keyframes before training.")
+                                     "on hand-posed Go1 keyframes, then train and replay it in MuJoCo.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name, help, model=True):
@@ -62,6 +69,7 @@ def build_parser():
     server.add_argument("--openai-url", help="OpenAI-compatible server (also give --model)")
     run.add_argument("--model", help="model name for --openai-url")
     run.add_argument("--ollama-url", default=llm.OLLAMA_URL)
+    run.add_argument("--temperature", type=float, help="sampling temperature (default: the server's)")
     run.add_argument("--rounds", type=_rounds, default=1,
                      help="send the flags back and ask for a fix, up to this many attempts")
     for p in (score, run):
@@ -74,21 +82,28 @@ def build_parser():
     command("poses", "list a stage's keyframes").add_argument("--render", metavar="IMAGE",
                                                              type=_image)
     commands.add_parser("fetch-model", help="download the Go1 model from MuJoCo Menagerie")
-    tr = commands.add_parser("train", help="train the Go1 in MuJoCo with PPO on a reward that passed")
+    tr = commands.add_parser("train", help="train the Go1 in MuJoCo with PPO on a reward (built-in stages)")
     tr.add_argument("--stage", choices=keyframes.STAGES, required=True)
     tr.add_argument("file", help="the reward file or saved LLM reply")
     tr.add_argument("--out", required=True, help="folder for the policy and its training log")
-    tr.add_argument("--steps", type=int, default=2_000_000)
-    tr.add_argument("--envs", type=int, default=2, help="parallel simulations (one per CPU core)")
-    tr.add_argument("--resume", action="store_true", help="continue training the policy in --out")
+    tr.add_argument("--steps", type=_positive, default=3_000_000)
+    tr.add_argument("--envs", type=_positive, default=8,
+                    help="parallel simulations (default 8: fastest on 2 cores in our tests)")
+    tr.add_argument("--seed", type=int, default=0)
+    again = tr.add_mutually_exclusive_group()
+    again.add_argument("--resume", action="store_true", help="continue the run in --out")
+    again.add_argument("--overwrite", action="store_true", help="replace the run in --out")
     tr.add_argument("--allow-failing", action="store_true",
-                    help="train even if the reward fails the check (the result says so)")
+                    help="train even if the reward fails the check (recorded in check.json)")
     tr.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
-    pl = commands.add_parser("play", help="run a trained policy and record a video")
-    pl.add_argument("--stage", choices=keyframes.STAGES, required=True)
-    pl.add_argument("out", help="the --out folder of `train`")
+    pl = commands.add_parser("play", help="replay a trained policy: measurements, optional video. "
+                             "Only replay folders you trust: their reward.py runs in this process.")
+    pl.add_argument("out", help="the --out folder of `train`, or one in trained/")
+    pl.add_argument("--stage", choices=keyframes.STAGES, help="checked against the run (default: the run's)")
     pl.add_argument("--video", metavar="MP4")
-    pl.add_argument("--episodes", type=int, default=5)
+    pl.add_argument("--episodes", type=_positive, default=5)
+    pl.add_argument("--seed", type=int, default=100, help="seed of the first episode")
+    pl.add_argument("--json", metavar="FILE", help="also write the measurements as JSON")
     pl.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
     return parser
 
@@ -103,35 +118,58 @@ def _reward_source(path):
 
 
 def _train(args):
-    from . import train
+    try:
+        from . import train
+        import stable_baselines3  # noqa: F401
+    except ImportError as e:
+        raise RewardError(f"{e.name} is missing: {train_hint()}") from None
     code = _reward_source(args.file)
     stage, _ = keyframes.load(args.stage, args.model_dir)
     report = check(code, stage)
-    if not report["passed"] and not args.allow_failing:
-        print("This reward fails the check, so training would optimise the wrong thing:", file=sys.stderr)
-        for f in report["flags"]:
-            if f["level"] == "red":
-                print("  " + f["message"], file=sys.stderr)
-        print("Fix it, or pass --allow-failing to train anyway.", file=sys.stderr)
+    errors = [f for f in report["flags"] if f["kind"] == "error"]
+    if errors:
+        print("This reward does not run on the poses: " + errors[0]["message"], file=sys.stderr)
         return 1
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "check.json").write_text(json.dumps(report, indent=1))
-    train.train(code, args.stage, out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
-                resume=args.resume)
-    print(f"policy saved in {out}")
+    if not report["passed"]:
+        if not args.allow_failing:
+            print("This reward fails the check, so training would optimise the wrong thing:", file=sys.stderr)
+            for f in report["flags"]:
+                if f["level"] == "red":
+                    print("  " + f["message"], file=sys.stderr)
+            print("Fix it, or pass --allow-failing to train anyway.", file=sys.stderr)
+            return 1
+        print("warning: training a reward that fails the check (--allow-failing)", file=sys.stderr)
+    try:
+        train.train(code, args.stage, args.out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
+                    seed=args.seed, resume=args.resume, overwrite=args.overwrite, check_report=report)
+    except KeyboardInterrupt:
+        print(f"interrupted: progress saved in {args.out} (continue with --resume)", file=sys.stderr)
+        return 130
+    print(f"policy saved in {args.out}")
     return 0
+
+
+def train_hint():
+    return ("training needs PyTorch and the [train] extra: pip install torch --index-url "
+            "https://download.pytorch.org/whl/cpu, then pip install -e '.[train]'")
 
 
 def _play(args):
     from .render import prepare_gl
     prepare_gl(render=bool(args.video))
-    from . import train
-    results = train.play(args.out, args.stage, video=args.video, episodes=args.episodes,
-                         model_dir=args.model_dir)
+    try:
+        from . import train
+        import torch  # noqa: F401
+        import gymnasium  # noqa: F401
+    except ImportError as e:
+        raise RewardError(f"{e.name} is missing: {train_hint()}") from None
+    stage, results, _ = train.play(args.out, args.stage, video=args.video, episodes=args.episodes,
+                                   model_dir=args.model_dir, seed=args.seed)
+    print(f"stage: {stage}")
     for i, r in enumerate(results, 1):
-        print(f"episode {i}: " + ", ".join(f"{k} {v}" for k, v in r.items()))
-    Path(args.out, "play.json").write_text(json.dumps(results, indent=1))
+        print(f"episode {i}: " + json.dumps(r))
+    if args.json:
+        Path(args.json).write_text(json.dumps(results, indent=1))
     return 0
 
 
@@ -159,13 +197,18 @@ def _run(args, stage, model):
         raise llm.LLMError("--openai-url also needs --model")
     task = build_prompt(stage.description, args.description or stage.description)
     folder = Path("runs") / f"{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{stage.name}"
+    folder.mkdir(parents=True)
+    (folder / "settings.json").write_text(json.dumps(
+        {"server": "ollama" if args.ollama else "openai", "model": args.ollama or args.model,
+         "url": args.ollama_url if args.ollama else args.openai_url, "temperature": args.temperature,
+         "rounds": args.rounds, "stage": stage.name, "reward_check": __version__}, indent=1))
     prompt = task
     for attempt in range(1, args.rounds + 1):
         saved = folder / f"attempt-{attempt}"
         saved.mkdir(parents=True)
         (saved / "prompt.txt").write_text(prompt, encoding="utf-8")
-        reply = (llm.ollama_generate(prompt, args.ollama, args.ollama_url) if args.ollama
-                 else llm.openai_generate(prompt, args.model, args.openai_url))
+        reply = (llm.ollama_generate(prompt, args.ollama, args.ollama_url, args.temperature) if args.ollama
+                 else llm.openai_generate(prompt, args.model, args.openai_url, args.temperature))
         (saved / "reply.txt").write_text(reply, encoding="utf-8")
         report, code, error = None, reply, None
         try:

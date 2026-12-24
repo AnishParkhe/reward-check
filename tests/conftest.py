@@ -44,7 +44,7 @@ def examples():
 
 @pytest.fixture(scope="session")
 def llm_reply():
-    return lambda name: (EXAMPLES / "llm" / f"walk_reward_{name}.reply.md").read_text()
+    return lambda name: (Path(__file__).parent / "fixtures" / "cloud_llm" / f"walk_reward_{name}.reply.md").read_text()
 
 
 @pytest.fixture(scope="session")

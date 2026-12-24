@@ -1,0 +1,16 @@
+{
+ "stage": "tip_up",
+ "seed": 0,
+ "reward_sha256": "62511ad28c9c002e6ca14e2fac6f9dcc3ba3da69e0962b38a5e72c09c0396535",
+ "steps": 3002368,
+ "seconds": 1341.2,
+ "started": "2026-12-24T09:06:46-0500",
+ "simulations": 8,
+ "reward_check": "0.3.0",
+ "mujoco": "4.2.0",
+ "stable_baselines3": "2.9.2",
+ "gymnasium": "1.4.0",
+ "torch": "2.16.0+cpu",
+ "control_hz": 50,
+ "episode_steps": 400
+}

@@ -1,244 +1,195 @@
-#!/usr/bin/env python3
-"""Reproduce the figures in OPTIMIZATION.md.
+"""Reproduce the figures in OPTIMIZATION.md. Run it on an otherwise idle Linux machine:
 
-Linux with headless EGL (for the rendering row); needs git, REWARD_CHECK_GO1 or a fetched model, and network access for pip (the install
-footprint is measured in fresh virtual environments).
+    python scripts/measure.py            # about 10 minutes on 2 cores
+    python scripts/measure.py --quick    # fewer steps, for a smoke test
 
-Compares the last commit before the optimisation work with the files in this checkout, on the
-same seven walk poses and the same reward file, alternating the two so that machine drift
-affects both alike. The rendering row compares the last commit that rendered with shadow maps
-with this checkout, on the same command.
+Every "before" is built into this script (no old commits are needed):
+  speed       environment steps per second; before = the State rebuilt from a fresh MjData copy and
+              every term name re-sanitised on every step (how 0.3.0-dev did it)
+  efficiency  wall time and whole-machine CPU time of PPO training; before = 2 simulations with
+              PyTorch's default thread count (the first default), after = the current default
+  resources   peak memory of replaying a policy; before = Stable-Baselines3 loading policy.zip and
+              vecnormalize.pkl, after = `reward-check play` (numpy network, no pickles)
+  size        bytes of one trained policy; before = policy.zip, after = actor.pt + obs_norm.npz
+CPU time comes from /proc/stat (all processes on the machine), so subprocess workers are counted;
+peak memory is the largest summed resident memory of the command's whole process tree.
 """
 import argparse
 import json
 import os
-import platform
-import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
-BASELINE = "25e7085"
-RENDER_BASELINE = "0b8d505"
-ROUNDS, RUNS = 8, 3
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = "python3 -m reward_check score {stage} --no-color {reward}"
+CLI = [sys.executable, "-m", "reward_check"]
+REWARD = ROOT / "examples" / "tip_up_reward_good.py"
 
-# Runs one command in a fresh interpreter so that its resource usage counts only that command.
-PROBE = """
-import json, resource, subprocess, sys, time
-start = time.perf_counter()
-code = subprocess.run(sys.argv[1:], stdout=subprocess.DEVNULL).returncode
-wall = time.perf_counter() - start
-used = resource.getrusage(resource.RUSAGE_CHILDREN)
-print(json.dumps([code, wall, used.ru_utime + used.ru_stime, used.ru_maxrss]))
+
+def busy_cpu_seconds():
+    with open("/proc/stat") as f:
+        fields = [int(x) for x in f.readline().split()[1:]]
+    idle = fields[3] + fields[4]
+    return (sum(fields[:8]) - idle) / os.sysconf("SC_CLK_TCK")
+
+
+def tree_rss_mb(pid):
+    """Summed resident memory of pid and all its descendants."""
+    children = {}
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                with open(f"/proc/{entry}/stat") as f:
+                    ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+                children.setdefault(ppid, []).append(int(entry))
+            except (OSError, ValueError, IndexError):
+                pass
+    total, todo = 0, [pid]
+    while todo:
+        p = todo.pop()
+        todo += children.get(p, [])
+        try:
+            with open(f"/proc/{p}/status") as f:
+                total += next(int(line.split()[1]) for line in f if line.startswith("VmRSS"))
+        except (OSError, StopIteration):
+            pass
+    return total / 1024
+
+
+def measure(command, env=None):
+    """(wall s, whole-machine CPU s, peak tree MB) of one run."""
+    cpu0, t0 = busy_cpu_seconds(), time.perf_counter()
+    proc = subprocess.Popen(command, cwd=ROOT, env={**os.environ, **(env or {})},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    peak = [0.0]
+
+    def watch():
+        while proc.poll() is None:
+            peak[0] = max(peak[0], tree_rss_mb(proc.pid))
+            time.sleep(0.2)
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    _, err = proc.communicate()
+    watcher.join()
+    if proc.returncode:
+        raise RuntimeError(f"{' '.join(map(str, command))} failed:\n{err.decode()[-2000:]}")
+    return time.perf_counter() - t0, busy_cpu_seconds() - cpu0, peak[0]
+
+
+SPEED = r"""
+import json, sys, time, numpy as np
+import reward_check.train as T
+from reward_check.state import make_state
+from reward_check.sandbox import _score, validate
+code = open(sys.argv[1]).read()
+if sys.argv[2] == "before":
+    import builtins, types
+    from reward_check.sandbox import BUILTINS, MATH
+    ns = {"__builtins__": {n: getattr(builtins, n) for n in BUILTINS}, "math": types.SimpleNamespace(**MATH)}
+    exec(validate(code), ns)
+    def slow(c):
+        return lambda s: _score(ns["reward"], s)["terms"]
+    T.load_reward = slow
+    T.state_from_data = lambda m, d: make_state(m, d.qpos.copy(), d.qvel.copy())
+env = T.make_env_class()(code, "tip_up")
+env.reset(seed=0)
+rng = np.random.default_rng(0)
+best = 0
+for _ in range(3):
+    t = time.perf_counter()
+    for i in range(3000):
+        _, _, done, trunc, _ = env.step(rng.uniform(-1, 1, 12))
+        if done or trunc:
+            env.reset()
+    best = max(best, 3000 / (time.perf_counter() - t))
+print(json.dumps(best))
+"""
+
+OLD_PLAY = r"""
+import sys
+from stable_baselines3 import PPO
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+import reward_check.train as T
+out = sys.argv[1]
+code = open(out + "/reward.py").read()
+Env = T.make_env_class()
+env = Env(code, "tip_up")
+norm = VecNormalize.load(out + "/vecnormalize.pkl", DummyVecEnv([lambda: Env(code, "tip_up")]))
+norm.training = False
+ppo = PPO.load(out + "/policy.zip", device="cpu")
+obs, _ = env.reset(seed=100)
+for _ in range(400):
+    a, _ = ppo.predict(norm.normalize_obs(obs[None]), deterministic=True)
+    obs, r, done, trunc, _ = env.step(a[0])
+    if done or trunc:
+        break
 """
 
 
-def run_once(command, cwd, env):
-    out = subprocess.run([sys.executable, "-c", PROBE, *command.split()], cwd=cwd, env=env,
-                         capture_output=True, text=True, check=True).stdout
-    code, wall, cpu, peak_kib = json.loads(out)
-    if code != 1:  # the demo reward has red flags, so 1 is the right answer
-        raise SystemExit(f"expected exit 1, got {code}: {command}")
-    return wall, cpu, peak_kib
-
-
-def summarise(samples):
-    wall, cpu, peak = zip(*samples)
-    return statistics.median(wall), statistics.median(cpu), max(peak)
-
-
-def footprint(source, extra, work):
-    """Bytes in site-packages after installing `source` into a fresh environment without pip."""
-    subprocess.run([sys.executable, "-m", "venv", "--without-pip", work], check=True)
-    python = Path(work) / "bin" / "python"
-    subprocess.run([sys.executable, "-m", "pip", "--python", python, "install", "--quiet",
-                    f"{source}{extra}"], check=True, capture_output=True)
-    site = next(Path(work, "lib").glob("python*/site-packages"))
-    total = sum(f.stat().st_size for f in site.rglob("*") if f.is_file() and not f.is_symlink())
-    packages = sorted(d.name.removesuffix(".dist-info").replace("_", "-")
-                      for d in site.glob("*.dist-info"))
-    return total, [p for p in packages if not p.startswith("reward-check")]
-
-
-def checkout_copy(destination):
-    """The files git knows about, so that the install does not write into the checkout."""
-    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, check=True,
-                           capture_output=True, text=True).stdout.splitlines()
-    for name in names:
-        if (ROOT / name).is_file():
-            (destination / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, destination / name)
-    return destination
-
-
-def tracked_bytes(commit=None):
-    """Size of the files git tracks: no .git, caches or build output."""
-    if commit:
-        listing = subprocess.run(["git", "ls-tree", "-r", "-l", commit], cwd=ROOT, check=True,
-                                 capture_output=True, text=True).stdout
-        return sum(int(line.split()[3]) for line in listing.splitlines())
-    names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, check=True,
-                           capture_output=True, text=True).stdout.splitlines()
-    return sum((ROOT / n).stat().st_size for n in names if (ROOT / n).is_file())
-
-
-def extract(commit, destination):
-    destination.mkdir(parents=True)
-    archive = subprocess.run(["git", "archive", commit], cwd=ROOT, check=True,
-                             capture_output=True).stdout
-    subprocess.run(["tar", "x", "-C", str(destination)], input=archive, check=True)
-    return destination
-
-
-def render_times(work, env):
-    """Median wall and CPU time of scoring the walk stage and writing its thumbnail grid."""
-    old = extract(RENDER_BASELINE, Path(work) / "render-baseline")
-    reward = ROOT / "examples" / "llm" / "walk_reward_haiku.reply.md"
-    command = DEMO.format(stage="--stage walk", reward=reward) + f" --render {work}/grid.png"
-    env = {**env, "MUJOCO_GL": "egl"}
-    trees = {"before": old, "after": ROOT}
-    for cwd in trees.values():
-        run_once(command, cwd, env)
-    samples = {key: [] for key in trees}
-    for _ in range(ROUNDS):
-        for key, cwd in trees.items():
-            samples[key].append(run_once(command, cwd, env))
-    return {key: summarise(value) for key, value in samples.items()}
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--json", help="write the four-step report here")
-    parser.add_argument("--markdown", action="store_true", help="print the notes and commands")
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        base = extract(BASELINE, Path(tmp) / "baseline")
-        env = {**os.environ, "REWARD_CHECK_CACHE": str(Path(tmp) / "cache")}
-        reward = base / "examples" / "walk_reward_swapped_legs.py"
-        old_poses = base / "reward_check" / "keyframes" / "walk.yaml"
-        before = DEMO.format(stage="--stage walk", reward=reward)
-        after = DEMO.format(stage=f"--keyframes {old_poses}", reward=reward)
-        now = DEMO.format(stage="--stage walk", reward=ROOT / "examples" / reward.name)
-        current = checkout_copy(Path(tmp) / "current")
-        installs = {(key, extra): footprint(source, extra, str(Path(tmp) / f"venv-{key}{extra}"))
-                    for extra in ("", "[render]")
-                    for key, source in (("before", base), ("after", current))}
-        # pip's build leaves output in the source folders; take a clean baseline for the timings
-        for leftover in (base / "build", *base.glob("*.egg-info")):
-            shutil.rmtree(leftover, ignore_errors=True)
-        for command, cwd in ((before, base), (after, ROOT), (now, ROOT)):
-            run_once(command, cwd, env)  # compile bytecode and fill the cache
-        samples = {"before": [], "after": [], "now": []}
-        for _ in range(ROUNDS):
-            for key, command, cwd in (("before", before, base), ("after", after, ROOT),
-                                      ("now", now, ROOT)):
-                samples[key] += [run_once(command, cwd, env) for _ in range(RUNS)]
-        cold = {}
-        for key, command in (("after", after), ("now", now)):
-            runs = []
-            for i in range(ROUNDS):
-                empty = {**env, "REWARD_CHECK_CACHE": str(Path(tmp) / f"cold-{key}-{i}")}
-                runs.append(run_once(command, ROOT, empty))
-            cold[key] = summarise(runs)
-        render = render_times(tmp, env)
-    old, new, today = (summarise(samples[k]) for k in ("before", "after", "now"))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--steps", type=int)
+    ap.add_argument("--json", help="also write the raw numbers here")
+    args = ap.parse_args()
+    steps = args.steps or (20_000 if args.quick else 100_000)
+    rows, raw = [], {}
 
-    def step(metric, unit, a, b, what):
-        return {"metric": metric, "unit": unit, "before": a, "after": b, "what": what}
+    speed = {}
+    for which in ("before", "after"):
+        out = subprocess.run([sys.executable, "-c", SPEED, str(REWARD), which], cwd=ROOT,
+                             capture_output=True, text=True, check=True)
+        speed[which] = json.loads(out.stdout)
+    raw["env_steps_per_s"] = speed
+    rows.append(("speed", "environment steps per second (best of 3 x 3000)", f"{speed['before']:,.0f}",
+                 f"{speed['after']:,.0f}", f"{speed['after'] / speed['before']:.1f}x"))
 
-    report = {
-        "speed": step("wall time, median", "s", round(old[0], 3), round(new[0], 3),
-                      "Cached pose states, so a repeat run loads neither MuJoCo nor numpy; no "
-                      "visual meshes or GL for scoring; fork instead of spawn for the sandbox"),
-        "efficiency": step("CPU time of all processes, median", "s", round(old[1], 3),
-                           round(new[1], 3), "Same changes: the poses are computed once"),
-        "resources": step("peak resident memory of the largest process", "MiB",
-                          round(old[2] / 1024, 2), round(new[2] / 1024, 2),
-                          "A cached run holds only the interpreter, PyYAML and reward-check"),
-        "size": step("installed footprint: site-packages of a fresh venv, base install",
-                     "bytes", installs["before", ""][0], installs["after", ""][0],
-                     "Depend on mujoco-core instead of the mujoco metapackage (no viewer or web "
-                     "assets); GL packages moved to the [render] extra"),
-    }
-    report["render"] = step("wall time of score --render, 16 walk tiles, median", "s",
-                            round(render["before"][0], 3), round(render["after"][0], 3),
-                            "No shadow map or reflections; grey floor spots are drawn instead")
+    configs = [("2 simulations, default torch threads", ["--envs", "2"], {"REWARD_CHECK_TORCH_THREADS": "0"}),
+               ("4 simulations, 1 torch thread", ["--envs", "4"], {}),
+               ("8 simulations, 1 torch thread (default)", ["--envs", "8"], {}),
+               ("12 simulations, 1 torch thread", ["--envs", "12"], {})]
+    work = Path(tempfile.mkdtemp(prefix="reward-check-measure-"))
+    training = {}
+    for name, extra, env in configs:
+        out = work / name.split(",")[0].replace(" ", "_")
+        training[name] = measure([*CLI, "train", "--stage", "tip_up", str(REWARD), "--out", str(out),
+                                  "--steps", str(steps), "--overwrite", *extra], env)
+    raw["training"] = {k: dict(zip(("wall_s", "cpu_s", "peak_mb"), v)) for k, v in training.items()}
+    before, after = training[configs[0][0]], training[configs[2][0]]
+    rows.append(("efficiency", f"wall time for {steps:,} training steps", f"{before[0]:.1f} s",
+                 f"{after[0]:.1f} s", f"{after[0] / before[0] - 1:+.0%}"))
+    rows.append(("efficiency", "CPU time, whole machine", f"{before[1]:.1f} s", f"{after[1]:.1f} s",
+                 f"{after[1] / before[1] - 1:+.0%}"))
+    rows.append(("(trade-off)", "peak memory while training, whole process tree", f"{before[2]:.0f} MB",
+                 f"{after[2]:.0f} MB", f"{after[2] / before[2] - 1:+.0%}"))
+
+    folder = work / "8_simulations"
+    old = measure([sys.executable, "-c", OLD_PLAY, str(folder)])
+    new = measure([*CLI, "play", str(folder), "--episodes", "1"])
+    raw["play"] = {"before": old, "after": new}
+    rows.append(("resources", "peak memory replaying one episode", f"{old[2]:.0f} MB", f"{new[2]:.0f} MB",
+                 f"{new[2] / old[2] - 1:+.0%}"))
+    rows.append(("resources", "wall time replaying one episode", f"{old[0]:.1f} s", f"{new[0]:.1f} s",
+                 f"{new[0] / old[0] - 1:+.0%}"))
+
+    zipped = (folder / "policy.zip").stat().st_size
+    slim = (folder / "actor.pt").stat().st_size + (folder / "obs_norm.npz").stat().st_size
+    raw["policy_bytes"] = {"before": zipped, "after": slim}
+    rows.append(("size", "one trained policy for replay", f"{zipped:,} B", f"{slim:,} B",
+                 f"{slim / zipped - 1:+.0%}"))
+
+    print("| step | measured | before | after | change |\n|---|---|---|---|---|")
+    for r in rows:
+        print("| " + " | ".join(r) + " |")
+    print("\nall training configurations:")
+    for name, (wall, cpu, peak) in training.items():
+        print(f"  {name}: {wall:.1f} s wall, {cpu:.1f} s CPU, {peak:.0f} MB peak")
     if args.json:
-        Path(args.json).write_text(json.dumps(report, indent=2) + "\n")
-    if not args.markdown:
-        print(json.dumps(report, indent=2))
-        return
-    shown = str(base)
-    sizes = [(f"install footprint, {label}", installs["before", extra][0], installs["after", extra][0])
-             for label, extra in (("base", ""), ("with `[render]`", "[render]"))]
-    sizes.append(("files tracked by git", tracked_bytes(BASELINE), tracked_bytes()))
-    size_rows = "\n".join(f"| {name} | {a:,} bytes | {b:,} bytes | {(b / a - 1) * 100:+.1f}% |"
-                          for name, a, b in sizes)
-    print(f"""## How these were measured
-
-`python3 scripts/measure.py` reproduces them. Baseline: commit `{BASELINE}`, the last one before any
-optimisation. Machine: {os.cpu_count()} vCPU cloud VM ({platform.machine()}, Linux {platform.release()}),
-Python {platform.python_version()}. Timings are medians of {ROUNDS} rounds of {RUNS} runs, baseline and current
-alternating; memory is the maximum seen. Timings on this shared VM vary between sessions, so compare
-the two columns rather than the absolute values.
-
-Commands (`BASE` is a `git archive {BASELINE}` extraction; the current code gets the baseline's seven
-walk poses through `--keyframes`, so both score identical inputs):
-
-```sh
-# before, run in BASE
-{before.replace(shown, "BASE")}
-# after, run in this checkout
-{after.replace(shown, "BASE")}
-```
-
-"After" is a repeat run, with the pose states cached. The first run, or any run after the keyframes
-change, computes them again:
-
-| command | cache | wall | CPU | peak memory |
-|---|---|---|---|---|
-| same seven poses | empty | {cold["after"][0]:.3f} s | {cold["after"][1]:.3f} s | {cold["after"][2] / 1024:.1f} MiB |
-| same seven poses | filled | {new[0]:.3f} s | {new[1]:.3f} s | {new[2] / 1024:.1f} MiB |
-| current sixteen walk poses | empty | {cold["now"][0]:.3f} s | {cold["now"][1]:.3f} s | {cold["now"][2] / 1024:.1f} MiB |
-| current sixteen walk poses | filled | {today[0]:.3f} s | {today[1]:.3f} s | {today[2] / 1024:.1f} MiB |
-
-## Rendering
-
-Added later, so it has its own baseline: commit `{RENDER_BASELINE}`, which rendered with shadow maps.
-Both sides run the same command on the same sixteen poses (it exits 1 because the reward has red
-flags):
-
-```sh
-MUJOCO_GL=egl python3 -m reward_check score --stage walk --no-color \\
-    examples/llm/walk_reward_haiku.reply.md --render /tmp/g.png
-```
-
-| `--render`, 16 walk tiles | before | after | change |
-|---|---|---|---|
-| wall time, median of {ROUNDS} | {render["before"][0]:.2f} s | {render["after"][0]:.2f} s | {(render["after"][0] / render["before"][0] - 1) * 100:+.0f}% |
-| CPU time, median of {ROUNDS} | {render["before"][1]:.2f} s | {render["after"][1]:.2f} s | {(render["after"][1] / render["before"][1] - 1) * 100:+.0f}% |
-
-The thumbnails lost their cast shadows; a grey spot under a foot now shows that it is on or near the
-floor. Rendering here is software EGL, so a machine with a GPU will see different times.
-
-## Disk space
-
-| what is measured | before | after | change |
-|---|---|---|---|
-{size_rows}
-
-Installed with `python -m venv --without-pip` then `pip --python <venv> install <source>[extra]`, summing
-every file in `site-packages` (compiled bytecode included). The Go1 model (10 MB) is separate and
-unchanged. Packages in the base install, before: {", ".join(installs["before", ""][1])}.
-After: {", ".join(installs["after", ""][1])}. Versions are whatever pip resolved on the day.
-
-"Tracked files" is the size of the repository's files; the current figure includes every pose, test
-and feature added since the baseline. Running the tool also writes `__pycache__` in the checkout
-and a few tens of kilobytes of cached states under `~/.cache/reward-check`.""")
+        Path(args.json).write_text(json.dumps(raw, indent=1))
 
 
 if __name__ == "__main__":

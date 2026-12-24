@@ -1,33 +1,45 @@
 # Rewards written by a local model
 
-Everything in this folder is unedited output of a **local** model, run on CPU with no cloud API:
+Everything here is unedited output of a **local** model, run on CPU with no cloud API:
 
 - Model: Qwen2.5-Coder-7B-Instruct, GGUF `qwen2.5-coder-7b-instruct-q3_k_m.gguf` from
   `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` on Hugging Face (3-bit; the 4-bit file did not fit in the
-  8 GB machine it ran on next to MuJoCo).
-- Server: `llama-cpp-python` 0.3.38 (`python -m llama_cpp.server`, OpenAI-compatible), 2 CPU threads,
-  about 2 tokens per second.
+  8 GB machine next to the scoring, see OPTIMIZATION.md).
+- Server: `llama-cpp-python` 0.3.38 through [`scripts/serve_local_llm.py`](../../scripts/serve_local_llm.py),
+  2 CPU threads, about 2 tokens per second, the server's default sampling settings.
 - Command, once per stage, on 2026-12-24:
 
   ```sh
   reward-check run --stage <stage> --openai-url http://127.0.0.1:8080 --model qwen2.5-coder-7b --rounds 3
   ```
 
-`prompt.txt` is the first prompt; each `attempt-<k>.reply.md` is the model's whole reply and
-`attempt-<k>.flags.txt` is what the check said about it. From the second attempt on, the model was
+In each stage folder, `prompt.txt` is the first prompt, `attempt-<k>.reply.md` the model's whole reply
+and `attempt-<k>.flags.txt` what the check said when it ran. From the second attempt on, the model was
 shown its failed flags and asked for a fix.
 
-| stage | attempt 1 | attempt 2 | attempt 3 |
-|---|---|---|---|
-| tip_up | 5 red flags | 5 | 5 |
-| hold | 10 | 10 | 10 |
-| walk | error: `any()` called with two arguments | same error | 25 red flags |
+## Two runs
 
-None passed, and being shown the flags did not help: each stage's later attempts kept the earlier
-mistake. The clearest one is in `tip_up`: the reward keeps the `level` term from the prompt's
-example (a standing task) and adds a penalty for pitching forward, so plain standing outscores
-tipping up. The check predicts that a policy trained on it learns to stand still; the top-level
-README shows what PPO actually learned from it.
+**`original_prompt/`**: the prompt's format example was a reward for standing still, with a
+`level` term (keep the trunk level). The model copied that term into `tip_up` and `walk`, where
+level is the opposite of the task.
 
-The same model with a 4-bit file wrote an equally wrong `tip_up` reward (a sign error: it
-penalised the back feet for leaving the floor), see `tip_up-4bit/` (3 attempts, 7 red flags each). Its hold and walk runs ran out of memory and are not kept.
+**`neutral_prompt/`**: the same run after the example was replaced with one about knee angles that
+says nothing about posture (today's `reward-check prompt`), to see whether the copied example was the
+whole problem. It was not.
+
+| stage | original prompt, attempts 1 / 2 / 3 | neutral prompt, attempts 1 / 2 / 3 |
+|---|---|---|
+| tip_up | 5 / 5 / 5 red flags | 9 / 9 / 9 |
+| hold | 10 / 10 / 10 | 5 / 5 / 5 |
+| walk | error (`any()` called with two arguments) / error (`'bool' object is not iterable`) / 25 | 24 / 24 / 24 |
+
+No reward passed, and being shown the flags never changed the count: each stage's later attempts kept
+the earlier mistakes. The original-prompt counts are as saved at the time; scored against today's
+keyframes, its `tip_up` replies get 6 red flags, the extra one from the `level_back_legs_tucked`
+pose that was added after a policy trained on attempt 1 found that posture (see the top-level README).
+
+`original_prompt/tip_up-4bit/` is an earlier run with the 4-bit file: its `tip_up` reward penalised
+the back feet for leaving the floor (a sign error; 7 red flags in each of 3 attempts). Its hold and
+walk runs ran out of memory and are not kept.
+
+`trained/tip_up_local_qwen7b/` was trained on `original_prompt/tip_up/attempt-1.reply.md`.

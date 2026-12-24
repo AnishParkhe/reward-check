@@ -1,4 +1,4 @@
-"""Training in MuJoCo: the environment, the in-process reward and the train/play commands."""
+"""Training in MuJoCo: the environment, the in-process reward, saving, resuming and replaying."""
 import json
 import math
 from pathlib import Path
@@ -13,9 +13,11 @@ from reward_check.cli import main  # noqa: E402
 from reward_check.model import load_model  # noqa: E402
 from reward_check.sandbox import RewardError  # noqa: E402
 from reward_check.state import make_state, state_from_data  # noqa: E402
-from reward_check.train import load_reward, make_env_class  # noqa: E402
+from reward_check.train import Actor, _batch_size, load_reward, make_env_class, play  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+TRAINED = Path(__file__).resolve().parent.parent / "trained"
+GOOD = str(EXAMPLES / "tip_up_reward_good.py")
 
 
 def test_state_from_live_data_matches_make_state(go1):
@@ -25,8 +27,17 @@ def test_state_from_live_data_matches_make_state(go1):
     data.qpos[:] = model.key("home").qpos
     data.qvel[:] = np.linspace(-0.3, 0.3, model.nv)
     mujoco.mj_forward(model, data)
-    a, b = make_state(model, data.qpos.copy(), data.qvel.copy()), state_from_data(model, data)
-    assert vars(a) == vars(b)
+    assert vars(make_state(model, data.qpos.copy(), data.qvel.copy())) == vars(state_from_data(model, data))
+
+
+def test_env_reward_sees_the_state_after_the_step(go1):
+    """After a step the bodies are up to date: the State equals one rebuilt from qpos/qvel."""
+    Env = make_env_class()
+    env = Env(Path(GOOD).read_text(), "tip_up", go1)
+    env.reset(seed=3)
+    env.step(np.full(12, 0.7))
+    fresh = make_state(env.model, env.data.qpos.copy(), env.data.qvel.copy())
+    assert vars(fresh) == vars(state_from_data(env.model, env.data))
 
 
 def test_in_process_reward_keeps_the_sandbox_rules():
@@ -39,18 +50,27 @@ def test_in_process_reward_keeps_the_sandbox_rules():
 def test_in_process_reward_clips_runaway_and_nan_terms(go1):
     model = load_model(go1, visuals=False)
     terms = load_reward("def reward(s):\n    return {'big': 1e9, 'nan': float('nan'), 'ok': -0.5}\n")
-    out = terms(make_state(model, model.key("home").qpos))
-    assert out == {"big": 50.0, "nan": 0.0, "ok": -0.5}
+    state = make_state(model, model.key("home").qpos)
+    assert terms(state) == terms(state) == {"big": 50.0, "nan": 0.0, "ok": -0.5}   # slow then fast path
+
+
+def test_in_process_reward_still_rejects_bad_output_after_the_first_call(go1):
+    model = load_model(go1, visuals=False)
+    terms = load_reward("def reward(s):\n    return {'x': 1.0} if s.trunk_height > 0.2 else 5\n")
+    terms(make_state(model, model.key("home").qpos))
+    low = model.key("home").qpos.copy()
+    low[2] = 0.1
+    with pytest.raises(RewardError, match="dict"):
+        terms(make_state(model, low))
 
 
 def test_env_steps_and_reports_the_reward_terms(go1):
     Env = make_env_class()
-    env = Env((EXAMPLES / "tip_up_reward_good.py").read_text(), "tip_up", go1)
+    env = Env(Path(GOOD).read_text(), "tip_up", go1)
     obs, _ = env.reset(seed=1)
     assert obs.shape == (46,) and np.isfinite(obs).all()
     obs, r, term, trunc, info = env.step(np.zeros(12))
     assert math.isclose(r, sum(info["terms"].values())) and not term and not trunc
-    assert set(info["terms"])  # the example's named terms
 
 
 def test_hold_and_walk_start_from_their_handstand_pose(go1):
@@ -63,30 +83,132 @@ def test_hold_and_walk_start_from_their_handstand_pose(go1):
 
 
 def test_a_trunk_on_the_floor_ends_the_episode(go1):
+    import mujoco
     Env = make_env_class()
-    env = Env((EXAMPLES / "tip_up_reward_good.py").read_text(), "tip_up", go1)
+    env = Env(Path(GOOD).read_text(), "tip_up", go1)
     env.reset(seed=0)
     env.data.qpos[2] = 0.12            # flipped onto its back, just above the floor
     env.data.qpos[3:7] = [0, 1, 0, 0]
-    import mujoco
     mujoco.mj_forward(env.model, env.data)
-    ended = [env.step(np.zeros(12))[2] for _ in range(25)]
-    assert any(ended)
+    assert any(env.step(np.zeros(12))[2] for _ in range(25))
+
+
+@pytest.mark.parametrize("rollout", [4096, 4104, 1536, 64])
+def test_batch_size_divides_the_rollout(rollout):
+    b = _batch_size(rollout)
+    assert rollout % b == 0 and b <= 512
+
+
+def _train(go1, out, *extra, reward=GOOD, steps="1024"):
+    return main(["train", "--stage", "tip_up", reward, "--out", str(out), "--steps", steps, "--envs", "1",
+                 "--model-dir", str(go1), *extra])
 
 
 def test_train_refuses_a_reward_that_fails_the_check(go1, tmp_path, capsys):
     rc = main(["train", "--stage", "walk", str(EXAMPLES / "walk_reward_swapped_legs.py"),
                "--out", str(tmp_path / "p"), "--steps", "64", "--envs", "1", "--model-dir", str(go1)])
     assert rc == 1 and "fails the check" in capsys.readouterr().err
-    assert not (tmp_path / "p" / "policy.zip").exists()
+    assert not (tmp_path / "p").exists()
 
 
 def test_train_then_play_end_to_end(go1, tmp_path):
     out = tmp_path / "p"
-    assert main(["train", "--stage", "tip_up", str(EXAMPLES / "tip_up_reward_good.py"), "--out", str(out),
-                 "--steps", "1024", "--envs", "1", "--model-dir", str(go1)]) == 0
-    assert (out / "policy.zip").exists() and (out / "vecnormalize.pkl").exists()
+    assert _train(go1, out) == 0
+    run = json.loads((out / "run.json").read_text())
+    assert run["stage"] == "tip_up" and run["steps"] >= 1024 and run["seed"] == 0
     assert json.loads((out / "check.json").read_text())["passed"]
-    assert main(["play", "--stage", "tip_up", str(out), "--episodes", "1", "--model-dir", str(go1)]) == 0
-    result = json.loads((out / "play.json").read_text())[0]
-    assert {"return", "steps", "fell", "max_pitch_deg", "seconds_on_front_feet_only"} <= set(result)
+    assert len((out / "history.jsonl").read_text().splitlines()) >= 1
+    # play uses only actor.pt and obs_norm.npz, never the pickles
+    (out / "policy.zip").rename(tmp_path / "policy.zip")
+    (out / "vecnormalize.pkl").rename(tmp_path / "vecnormalize.pkl")
+    assert main(["play", str(out), "--episodes", "1", "--json", str(tmp_path / "r.json"),
+                 "--model-dir", str(go1)]) == 0
+    result = json.loads((tmp_path / "r.json").read_text())[0]
+    assert {"return", "steps", "fell", "seconds_on_front_feet_only", "pitch_deg_on_front_feet_only",
+            "net_turn_deg", "share_of_steps_touching_floor"} <= set(result)
+
+
+def test_actor_matches_the_trained_policy(go1, tmp_path):
+    from stable_baselines3 import PPO
+    from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+    out = tmp_path / "p"
+    assert _train(go1, out) == 0
+    Env = make_env_class()
+    code = Path(GOOD).read_text()
+    norm = VecNormalize.load(str(out / "vecnormalize.pkl"), DummyVecEnv([lambda: Env(code, "tip_up", go1)]))
+    norm.training = False
+    ppo = PPO.load(str(out / "policy.zip"), device="cpu")
+    actor = Actor(out)
+    obs = np.random.default_rng(0).normal(size=(20, 46)).astype(np.float32)
+    for o in obs:
+        want, _ = ppo.predict(norm.normalize_obs(o[None]), deterministic=True)
+        assert np.allclose(actor.act(o), want[0], atol=1e-5)
+
+
+def test_a_used_folder_needs_resume_or_overwrite(go1, tmp_path, capsys):
+    out = tmp_path / "p"
+    assert _train(go1, out) == 0
+    before = (out / "actor.pt").read_bytes()
+    assert _train(go1, out) == 2 and "--resume" in capsys.readouterr().err
+    assert (out / "actor.pt").read_bytes() == before
+    assert _train(go1, out, "--overwrite") == 0
+    assert len((out / "history.jsonl").read_text().splitlines()) == 1   # fresh, not appended
+
+
+def test_resume_continues_and_checks_what_it_resumes(go1, tmp_path, capsys):
+    out = tmp_path / "p"
+    assert _train(go1, out) == 0
+    assert _train(go1, out, "--resume") == 0
+    assert json.loads((out / "run.json").read_text())["steps"] >= 2048
+    other = tmp_path / "other.py"
+    other.write_text(Path(GOOD).read_text() + "\n# changed\n")
+    reward_before = (out / "reward.py").read_text()
+    assert _train(go1, out, "--resume", reward=str(other)) == 2
+    assert "different reward" in capsys.readouterr().err
+    assert (out / "reward.py").read_text() == reward_before
+
+
+def test_resume_of_a_shipped_folder_says_why_and_changes_nothing(go1, tmp_path, capsys):
+    import shutil
+    shipped = tmp_path / "shipped"
+    shutil.copytree(TRAINED / "tip_up_hand_written", shipped)
+    before = {p.name: p.read_bytes() for p in shipped.iterdir()}
+    assert _train(go1, shipped, "--resume") == 2
+    assert "cannot resume" in capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in shipped.iterdir()} == before
+
+
+@pytest.mark.parametrize("args", [["--steps", "0"], ["--envs", "0"]])
+def test_train_rejects_nonsense_numbers(go1, tmp_path, args):
+    with pytest.raises(SystemExit):
+        main(["train", "--stage", "tip_up", GOOD, "--out", str(tmp_path / "p"), *args])
+
+
+def test_play_refuses_another_stage_and_changes_nothing(go1, capsys):
+    shipped = TRAINED / "tip_up_hand_written"
+    before = {p.name: p.read_bytes() for p in shipped.iterdir()}
+    assert main(["play", str(shipped), "--stage", "walk", "--model-dir", str(go1)]) == 2
+    assert "trained on stage tip_up" in capsys.readouterr().err
+    assert main(["play", str(shipped), "--episodes", "1", "--model-dir", str(go1)]) == 0
+    assert {p.name: p.read_bytes() for p in shipped.iterdir()} == before
+
+
+def test_play_refuses_a_reward_that_is_not_the_trained_one(go1, tmp_path, capsys):
+    import shutil
+    copy = tmp_path / "copy"
+    shutil.copytree(TRAINED / "tip_up_hand_written", copy)
+    (copy / "reward.py").write_text((copy / "reward.py").read_text() + "\n# edited\n")
+    assert main(["play", str(copy), "--model-dir", str(go1)]) == 2
+    assert "not the reward" in capsys.readouterr().err
+
+
+SHIPPED = sorted(p.name for p in TRAINED.iterdir() if (p / "play.json").exists()) if TRAINED.exists() else []
+
+
+@pytest.mark.parametrize("name", SHIPPED)
+def test_shipped_results_reproduce(go1, name):
+    """trained/<name>/play.json is what `play` measures today (same seeds)."""
+    folder = TRAINED / name
+    saved = json.loads((folder / "play.json").read_text())
+    _, now, _ = play(folder, episodes=len(saved), model_dir=go1)
+    assert now == saved

@@ -110,7 +110,9 @@ def test_rounds_send_the_flags_back_until_clean(server, tmp_path, monkeypatch, c
     assert "front and back legs are swapped" in repair and "BUG" not in seen[0][2]["prompt"]
     assert 'front = ("RR", "RL")' in repair and "WRONG ORDER" in repair
     run = next((tmp_path / "runs").iterdir())
-    assert sorted(p.name for p in run.iterdir()) == ["attempt-1", "attempt-2"]
+    assert sorted(p.name for p in run.iterdir()) == ["attempt-1", "attempt-2", "settings.json"]
+    settings = json.loads((run / "settings.json").read_text())
+    assert settings["server"] == "ollama" and settings["rounds"] == 5 and settings["temperature"] is None
     assert "WRONG ORDER" in (run / "attempt-1" / "flags.txt").read_text()
     assert "clean after 2 round(s)" in capsys.readouterr().out
 

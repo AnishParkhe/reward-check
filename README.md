@@ -9,43 +9,46 @@ A wrong reward (a flipped sign, front and back legs mixed up, one term drowning 
 shows up only after a training run. reward-check puts the robot into a few right and wrong poses,
 scores each with the reward, and checks that the poses rank the way a person would rank them.
 
-The check is fast (a second or two), and `reward-check train` then trains the Go1 in MuJoCo with PPO
-on a reward that passed, so the prediction can be tested against what a policy really learns.
+The check takes a second or two. `reward-check train` then trains the Go1 in MuJoCo with PPO on the
+reward, and `reward-check play` replays and measures the result, so the check's prediction can be
+compared with what a policy actually learns.
 
-## Result: a local model's reward, checked and then trained
+## Results: what a local model wrote, what the check said, what PPO learned
 
-A local model, Qwen2.5-Coder-7B (3-bit GGUF, llama.cpp on 2 CPU threads, no cloud API), wrote a
-reward for each stage through `reward-check run`, with up to 3 rounds of being shown its failures.
-None passed (details and the replies, verbatim, in [`examples/llm-local/`](examples/llm-local)).
-Its `tip_up` reward kept a "stay level" term and penalised pitching forward, so the check said plain
-standing outranks tipping up.
+**The local model.** Qwen2.5-Coder-7B (3-bit GGUF, llama.cpp on 2 CPU threads, no cloud API) wrote a
+reward for each stage through `reward-check run`, with up to 3 rounds of being shown its failures,
+first with the original prompt and again with a neutral format example (the original example was a
+standing reward with a "stay level" term, which the model copied). No reward passed in either run,
+and seeing the flags never helped (each stage's 3 attempts had the same flag count). Every reply and
+flag list is in [`examples/llm-local/`](examples/llm-local).
 
-Two PPO runs on `tip_up`, same settings, 3 million steps each (about 25 minutes on 2 CPU cores):
+**Four PPO runs** of 3 million steps each (8 simulations, seed 0, about 22 minutes each on 2 CPU cores),
+then replayed 5 times without exploration noise (`reward-check play trained/<name>`; measurements in
+each folder's `play.json`, reproduced by the tests):
 
-![Left: hand-written reward, the robot tips onto its front legs. Right: the local model's reward, it stays level](docs/tip_up_compare.webp)
+![tip_up: hand-written reward on the left, the local model's on the right](docs/tip_up_compare.webp)
 
-| reward | check | what the policy does (5 test episodes of 8 s, no exploration noise) |
+| run | check | what the policy does (5 episodes of 8 s) |
 |---|---|---|
-| hand-written, [`examples/tip_up_reward_good.py`](examples/tip_up_reward_good.py) | passes | kicks onto its front feet in about 0.12 s, then holds 40–62° nose-down on the front feet for about 7.3 s; never falls, head never on the floor |
-| local Qwen2.5-Coder-7B, [`trained/tip_up_local_qwen7b/reward.py`](trained/tip_up_local_qwen7b/reward.py) | fails (5 red flags) | never tips: at most 3.5° of pitch. It balances level on its front feet with the back legs tucked under it (a back shin touches down 14% of the time), which its reward pays for |
+| tip_up, hand-written reward ([`trained/tip_up_hand_written`](trained/tip_up_hand_written)) | passes | Back feet off the floor after 0.06 s; on the front feet alone for 7.9–7.96 s. Once up, pitch median 54°, at or above 40° for 94–99% of that time (lowest 17°, during the kick-up). Never falls. **Spins 428–549° in place**: nothing in the reward or the poses is about turning |
+| tip_up, local model's reward ([`trained/tip_up_local_qwen7b`](trained/tip_up_local_qwen7b), trained with `--allow-failing`) | fails (it ranks standing above tipping up) | Never tips up: pitch stays between −8° and 8°. It still gets its back feet up for 7.5 s, by balancing **level** on its front feet with the back legs tucked (a back shin touches down 3–5% of the time) while drifting 1.2–1.6 m backwards. Its reward pays for exactly that. The check's poses did not include this posture, so the check predicted "stands still" rather than this; after the run a `level_back_legs_tucked` pose was added, and the check now flags this reward for it |
+| hold, hand-written reward ([`trained/hold_hand_written`](trained/hold_hand_written)) | passes | Holds the handstand for the full 8 s in every episode, pitch 61–79° (median 69°), never falls. Not still: **turns 138–270° and wanders up to 2.3 m** |
+| walk, hand-written reward ([`trained/walk_hand_written`](trained/walk_hand_written)) | passes | **Does not walk.** It drops out of the handstand into a crouch with its front shins on the floor (48% of the time), spins about 420° and moves 0.15 m or less. Its reward scores this crouch higher than the walking poses do, and no walk keyframe has the shins on the floor, so the check could not see it |
 
-The check's prediction held: the reward it rejected never produced a tip-up. Both policies are in
-[`trained/`](trained) with their training logs; `reward-check play --stage tip_up trained/<name>`
-replays one (`--video out.mp4` films it). The [MP4](docs/tip_up_compare.mp4) has the same clip.
+![hold (left) and walk (right), hand-written rewards](docs/hold_walk.webp)
 
-What this does not show: only `tip_up` was trained (hold and walk would need far more steps than 2
-CPU cores give in a session), and the hand-written reward has no smoothness or motor-effort terms, so
-its 0.12 s kick is faster than a real Go1 should move. One run per reward, one seed.
+**What this shows.** The check's red flag was right: the reward it rejected never produced a
+tip-up. Passing the check is necessary, not sufficient: the walk reward passed and trained into a
+crouch, and every policy turned freely because no pose differs in yaw. Each failure is a missing
+keyframe, which is cheap to add (as `level_back_legs_tucked` was) and catches the same mistake in the
+next reward.
 
-![Walk poses scored by a reward with front and back legs swapped](docs/walk_swapped_legs.png)
+**What this does not show.** One seed per run; 3 million steps (more might walk, or might not). The
+hand-written rewards have no smoothness, motor-effort or yaw terms, so the motions are fast and
+spinning, not something to run on a real Go1. Everything is in simulation.
 
-Front legs are orange and back legs blue. A red border marks a pose ranked too high; amber marks a
-pose it beats or ties with. A grey spot marks a foot on the floor (dark) or near it (faint). The
-image is written by:
-
-```sh
-reward-check score --stage walk examples/walk_reward_swapped_legs.py --render docs/walk_swapped_legs.png
-```
+The clips are built by [`scripts/make_compare.py`](scripts/make_compare.py) (command in its
+docstring), which also writes MP4 versions.
 
 ## Install
 
@@ -60,8 +63,9 @@ pip install -e '.[render]'      # drop [render] if thumbnails are not needed
 reward-check fetch-model        # downloads the Go1 model into ~/.cache/reward-check
 ```
 
-For training, also install PyTorch for your platform (CPU is enough:
-`pip install torch --index-url https://download.pytorch.org/whl/cpu`), then `pip install -e '.[train,render]'`.
+For training, install PyTorch for your platform first (CPU is enough, and the CPU wheel is much
+smaller: `pip install torch --index-url https://download.pytorch.org/whl/cpu`), then
+`pip install -e '.[train,render]'`.
 
 If the `reward-check` script is not on PATH, `python3 -m reward_check` does the same. The model is
 found through `--model-dir`, then `$REWARD_CHECK_GO1`, then the cache directory.
@@ -71,8 +75,9 @@ is not available, on `mujoco` 3.x). If the environment already has a MuJoCo olde
 Python 3.11 or newer, upgrade it (`pip install -U mujoco`) or use a fresh virtual environment, since
 both packages install the same `mujoco` module.
 
-Disk footprint (fresh virtual environment, Linux, Python 3.13): about 86 MB of installed packages, or
-116 MB with `[render]`, plus 10 MB for the model. Details are in [OPTIMIZATION.md](OPTIMIZATION.md).
+Disk footprint (fresh virtual environment, Linux, Python 3.13, measured 2026-12-24): about 97 MB of
+installed packages, 127 MB with `[render]`, and about 1.2 GB with `[train,render]` and CPU PyTorch
+(almost all of it PyTorch), plus 10 MB for the model. Details are in [OPTIMIZATION.md](OPTIMIZATION.md).
 
 Computed pose states are cached in `~/.cache/reward-check/states` (override the folder with
 `$REWARD_CHECK_CACHE`), so scoring a stage for the second time does not load MuJoCo or numpy. The
@@ -95,30 +100,50 @@ reward-check train --stage tip_up examples/tip_up_reward_good.py --out policies/
 reward-check play --stage tip_up policies/tip_up --video tip_up.mp4
 ```
 
-`train` runs the check first and refuses a reward that fails it (`--allow-failing` trains anyway,
-which is how the right-hand policy above was made). It writes `policy.zip` (resume with `--resume`),
-`actor.pt` (the network alone, enough for `play`), `vecnormalize.pkl`, `check.json` and
-`history.jsonl` (return and episode length per update). An episode is 8 s at 50 Hz from the stage's
-start pose (`tip_up`: standing; `hold` and `walk`: a handstand keyframe) and ends early if the trunk
-touches the floor. The policy sets the 12 joint targets around that pose. Inside training the reward
-runs in the same process, millions of times, so it is loaded only after passing the sandboxed check,
-with the same restricted Python; per-term values are clipped to ±50 and NaN counts as 0.
+`train` runs the check first and refuses a reward that fails it (`--allow-failing` trains anyway and
+says so; that is how `trained/tip_up_local_qwen7b` was made). The training folder gets:
 
-`run` also accepts `--openai-url URL --model NAME` for any OpenAI-compatible
-`/v1/chat/completions` server, sending `OPENAI_API_KEY` if it is set. `--ollama-url` changes the
-Ollama address (default `http://localhost:11434`). No paid API is needed. The OpenAI-compatible
-client has been run against a real local model (llama.cpp, see `scripts/serve_local_llm.py`); the
-Ollama client only against a local mock server.
+| file | what it is |
+|---|---|
+| `run.json` | stage, seed, simulations, steps, seconds, library versions, the reward's sha256 |
+| `reward.py`, `check.json` | the reward and what the check said about it |
+| `history.jsonl` | mean return and episode length after each PPO update |
+| `actor.pt`, `obs_norm.npz` | the acting network and the observation normaliser, as plain tensors and arrays: all `play` needs |
+| `policy.zip`, `vecnormalize.pkl` | everything `--resume` needs. These are pickles: resume only from folders you made yourself |
 
-Each attempt is saved in `runs/<time>-<stage>/attempt-<k>/`. With `--rounds` above 1 the model is
-shown the failed flags, which include pose names and scores, so it can fit its reward to these poses.
-A pass after several rounds is weaker evidence than a pass on the first.
+Progress is saved every 100,000 steps and on Ctrl-C. A folder that already holds a run needs
+`--resume` (same stage and reward) or `--overwrite`. `--envs` (default 8) is the number of parallel
+simulations; on a small machine use 4 (see OPTIMIZATION.md for the memory each uses).
+
+An episode is 8 s at 50 Hz from the stage's start pose (`tip_up`: standing; `hold` and `walk`: a
+handstand keyframe) with small random joint offsets, and ends early if the trunk touches the floor.
+The policy sets the 12 joint targets around that pose. Training is for the three built-in stages; a
+custom `--keyframes` file can be scored but not trained on.
+
+During training the reward runs in the same process, millions of times. It must pass the same
+restricted-Python rules as `score` (no imports, no while loops, no dunder access), but it has no
+timeout or memory limit there, so score a reward before training it. Term values are clipped to
+±50 and NaN counts as 0.
+
+`play` replays a run without exploration noise and prints, per episode: return, falls, time on the
+front feet alone and how long it took to get there, pitch on the front feet (min, median, max, share
+at 40° or more), net turn, distance forward, lowest head height, and which other body parts touched
+the floor. It takes the stage from `run.json`, refuses a reward that is not the one trained on, and
+writes nothing unless given `--json`. It runs the folder's `reward.py`, so replay only folders you
+trust; it never opens the pickles.
+
+Each attempt is saved in `runs/<time>-<stage>/attempt-<k>/`, with the server, model and sampling
+settings in `runs/<time>-<stage>/settings.json` (`--temperature` sets the sampling temperature). With
+`--rounds` above 1 the model is shown the failed flags, which include pose names and scores, so it
+can fit its reward to these poses. A pass after several rounds is weaker evidence than a pass on the
+first.
 
 Stages are `tip_up`, `hold` and `walk`. `reward-check poses --stage walk` lists a stage's poses.
 
 The `.py` files in `examples/` are hand-written, not LLM output: a correct reward for each stage and
 three walk rewards with a deliberate bug each (`swapped_legs`, `pitch_sign`, `speed_swamps`).
-[`examples/llm/`](examples/llm) holds two unedited LLM replies and what the check says about them.
+[`examples/llm-local/`](examples/llm-local) holds a local model's unedited replies and what the check
+said about each.
 
 ## Demo
 
@@ -261,11 +286,14 @@ To see the other built-in stages: `reward-check poses --stage hold --render hold
 ## Development
 
 ```sh
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # the training tests need it
 pip install -e '.[test]'
 reward-check fetch-model
-pytest -q
-python3 scripts/measure.py      # the speed, memory and size figures in OPTIMIZATION.md (uses pip)
+pytest -q                       # includes replaying every policy in trained/ against its play.json
+python3 scripts/measure.py      # the figures in OPTIMIZATION.md (about 10 minutes, idle machine)
 ```
+
+The same tests run on GitHub Actions for Python 3.11 to 3.13.
 
 Rendering uses EGL on headless Linux; the render tests are skipped where it is unavailable.
 
