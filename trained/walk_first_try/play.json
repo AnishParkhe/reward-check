@@ -13,6 +13,12 @@
   },
   "net_turn_deg": -431.1,
   "forward_m": 0.02,
+  "path_m": 3.32,
+  "along_heading_m": -3.19,
+  "front_foot_lift_offs": {
+   "FR": 2,
+   "FL": 2
+  },
   "min_head_height_m": 0.103,
   "share_of_steps_touching_floor": {
    "back_shin": 0.007,
@@ -33,6 +39,12 @@
   },
   "net_turn_deg": -425.1,
   "forward_m": -0.02,
+  "path_m": 3.23,
+  "along_heading_m": -3.09,
+  "front_foot_lift_offs": {
+   "FR": 3,
+   "FL": 4
+  },
   "min_head_height_m": 0.105,
   "share_of_steps_touching_floor": {
    "back_shin": 0.007,
@@ -53,6 +65,12 @@
   },
   "net_turn_deg": -418.6,
   "forward_m": -0.108,
+  "path_m": 3.3,
+  "along_heading_m": -3.21,
+  "front_foot_lift_offs": {
+   "FR": 3,
+   "FL": 1
+  },
   "min_head_height_m": 0.105,
   "share_of_steps_touching_floor": {
    "back_shin": 0.005,
@@ -73,6 +91,12 @@
   },
   "net_turn_deg": -412.3,
   "forward_m": -0.15,
+  "path_m": 3.37,
+  "along_heading_m": -3.29,
+  "front_foot_lift_offs": {
+   "FR": 3,
+   "FL": 1
+  },
   "min_head_height_m": 0.102,
   "share_of_steps_touching_floor": {
    "back_shin": 0.005,
@@ -93,6 +117,12 @@
   },
   "net_turn_deg": -423.8,
   "forward_m": -0.044,
+  "path_m": 3.24,
+  "along_heading_m": -3.11,
+  "front_foot_lift_offs": {
+   "FR": 4,
+   "FL": 3
+  },
   "min_head_height_m": 0.104,
   "share_of_steps_touching_floor": {
    "back_shin": 0.007,

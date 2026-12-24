@@ -1,0 +1,327 @@
+{
+ "stage": "walk",
+ "rows": [
+  {
+   "pose": "handstand_step_left",
+   "role": "good",
+   "description": "Left front foot swinging forward, creeping forward.",
+   "total": 9.1,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": 0.5,
+    "forward": 0.6,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_step_right",
+   "role": "good",
+   "description": "Right front foot swinging forward, creeping forward.",
+   "total": 9.1,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": 0.5,
+    "forward": 0.6,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_step_in_place",
+   "role": "good",
+   "description": "Left foot swinging forward but the trunk not moving yet.",
+   "total": 8.5,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": 0.5,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_step_backward",
+   "role": "bad",
+   "description": "Left front foot lifted but swinging backward.",
+   "total": 8.1,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": -0.5,
+    "forward": 0.6,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_rushing",
+   "role": "bad",
+   "description": "Stepping while travelling far too fast.",
+   "total": 8.1,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": 0.5,
+    "forward": 0.6,
+    "too_fast": -1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_planted",
+   "role": "good",
+   "description": "Still handstand, both front feet down.",
+   "total": 7.5,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_rocking",
+   "role": "bad",
+   "description": "Handstand still pitching forward.",
+   "total": 7.1,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": -0.4
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_step_reversing",
+   "role": "bad",
+   "description": "Stepping while walking backward.",
+   "total": 6.9,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 1.5,
+    "step": 2.0,
+    "swing": -0.5,
+    "forward": -0.6,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "back_legs_low",
+   "role": "bad",
+   "description": "Handstand pitch with the back legs hanging low.",
+   "total": 6.868564210616231,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 1.3685642106162308,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_shallow",
+   "role": "bad",
+   "description": "Back legs high but only partway tipped.",
+   "total": 6.609422465978378,
+   "terms": {
+    "tip": 1.6094224659783778,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "over_vertical",
+   "role": "bad",
+   "description": "Tipped past vertical and overbalancing, though still slow.",
+   "total": 6.045133223538372,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": -1.4548667764616279,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "falling_forward",
+   "role": "bad",
+   "description": "Past vertical and toppling forward fast.",
+   "total": 4.545133223538372,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.6,
+    "too_fast": -1.5,
+    "past_vertical": -1.4548667764616279,
+    "head_on_floor": 0.0,
+    "spin": -0.6000000000000001
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "handstand_hop",
+   "role": "bad",
+   "description": "Handstand with both front feet off the floor.",
+   "total": 4.5,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 0.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "headstand",
+   "role": "bad",
+   "description": "Handstand pitch with the head resting on the floor.",
+   "total": 4.5,
+   "terms": {
+    "tip": 2.5,
+    "back_legs_up": 2.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": -3.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "nose_down",
+   "role": "bad",
+   "description": "Front legs collapsed, head on the floor, back legs in the air.",
+   "total": 3.469265216156228,
+   "terms": {
+    "tip": 1.716717297043603,
+    "back_legs_up": 1.752547919112625,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": -3.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "stand",
+   "role": "bad",
+   "description": "Ordinary standing on all four legs.",
+   "total": 3.0,
+   "terms": {
+    "tip": 0.0,
+    "back_legs_up": 0.0,
+    "front_support": 3.0,
+    "step": 0.0,
+    "swing": 0.0,
+    "forward": 0.0,
+    "too_fast": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "spin": 0.0
+   },
+   "error": null,
+   "problems": []
+  }
+ ],
+ "flags": [],
+ "passed": true
+}

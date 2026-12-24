@@ -17,19 +17,26 @@ summed resident memory of the command's whole process tree.
 ## Trade-offs, not wins
 
 - **Training memory.** 8 simulations peak at 2,414 MB for the whole process tree, against 891 MB
-  with 2 (4: 1,399 MB at 67.6 s; 12: 3,430 MB at 57.0 s). 8 is the default because 12 saves only
-  another 7% of wall time for 1 GB more; on a machine with little memory use `--envs 4`.
+  with 2 (4: 1,399 MB at 67.6 s; 12: 3,430 MB at 57.0 s). 12 was 7% faster than 8 in this run and 9%
+  slower in an independent re-run (47.6 s for 8, 51.7 s for 12), so it is within noise and costs 1 GB
+  more; 8 is the default. On a machine with little memory use `--envs 4`.
+- **Run-to-run spread.** Training wall times varied by up to about 25% between runs on the same
+  machine (61.2 s here, 47.6 s in the re-run for 8 simulations), so read the training rows as
+  direction and rough size; the re-run gave -36% wall and -24% CPU for the same comparison.
 - **The local model.** The 4-bit Qwen2.5-Coder-7B file peaked at 6,257 MB in llama.cpp and was killed
   by the 8 GB machine's memory limit (with weight repacking on, which is the llama.cpp default on
   this AMX CPU). The runs in `examples/llm-local/` used the 3-bit file with repacking off, which
   peaked at about 5.3 GB. That is a quality trade-off as well as a memory one: the 3-bit file is a
   coarser copy of the same model. Logged from the kernel's out-of-memory messages and `ps`, not by
   `measure.py`, which does not need the model.
-- **Installed size.** The scoring install is unchanged (about 86 MB, 116 MB with `[render]`). The
-  training install is about 1.2 GB (1,208,992,361 bytes of site-packages with CPU PyTorch,
+- **Installed size** (site-packages of a fresh virtual environment, including pip, Python 3.13): the
+  scoring install is 96,723,276 bytes (about 97 MB), 126,616,811 with `[render]`. The training install
+  is about 1.2 GB (1,208,992,361 bytes of site-packages with CPU PyTorch,
   Stable-Baselines3, Gymnasium and `[render]`), almost all of it PyTorch.
-- **Repository.** The MP4 versions of the clips are not committed (they are 1.6 MB and
-  `scripts/make_compare.py` rebuilds them); the README embeds the WebP versions.
+- **Repository.** The two animated WebP clips in `docs/` are the largest files (0.9 and 1.1 MB): the
+  checkered floor, which makes turning and drift visible, costs compression, and quality 30 instead
+  of 55 saved only 27%. The MP4 versions are not committed (`scripts/make_compare.py` rebuilds them).
+  Each shipped policy is about 190 KB.
 
 ## What was not reduced
 

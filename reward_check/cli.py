@@ -33,6 +33,13 @@ def _positive(text):
     return value
 
 
+def _seed(text):
+    value = int(text)
+    if not 0 <= value < 2 ** 31:
+        raise argparse.ArgumentTypeError("must be between 0 and 2**31 - 1")
+    return value
+
+
 def _rounds(text):
     value = int(text)
     if value < 1:
@@ -89,7 +96,11 @@ def build_parser():
     tr.add_argument("--steps", type=_positive, default=3_000_000)
     tr.add_argument("--envs", type=_positive, default=8,
                     help="parallel simulations (default 8: fastest on 2 cores in our tests)")
-    tr.add_argument("--seed", type=int, default=0)
+    tr.add_argument("--seed", type=_seed, default=0)
+    tr.add_argument("--end-on-leg-contact", action="store_true",
+                    help="end an episode when a thigh, shin or hip touches the floor (not only the trunk)")
+    tr.add_argument("--init-from", metavar="FOLDER",
+                    help="start from another training run's network (e.g. walk from hold)")
     again = tr.add_mutually_exclusive_group()
     again.add_argument("--resume", action="store_true", help="continue the run in --out")
     again.add_argument("--overwrite", action="store_true", help="replace the run in --out")
@@ -102,7 +113,7 @@ def build_parser():
     pl.add_argument("--stage", choices=keyframes.STAGES, help="checked against the run (default: the run's)")
     pl.add_argument("--video", metavar="MP4")
     pl.add_argument("--episodes", type=_positive, default=5)
-    pl.add_argument("--seed", type=int, default=100, help="seed of the first episode")
+    pl.add_argument("--seed", type=_seed, default=100, help="seed of the first episode")
     pl.add_argument("--json", metavar="FILE", help="also write the measurements as JSON")
     pl.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
     return parser
@@ -141,7 +152,8 @@ def _train(args):
         print("warning: training a reward that fails the check (--allow-failing)", file=sys.stderr)
     try:
         train.train(code, args.stage, args.out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
-                    seed=args.seed, resume=args.resume, overwrite=args.overwrite, check_report=report)
+                    seed=args.seed, resume=args.resume, overwrite=args.overwrite, check_report=report,
+                    end_on_leg_contact=args.end_on_leg_contact, init_from=args.init_from)
     except KeyboardInterrupt:
         print(f"interrupted: progress saved in {args.out} (continue with --resume)", file=sys.stderr)
         return 130

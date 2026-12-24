@@ -19,36 +19,41 @@ compared with what a policy actually learns.
 reward for each stage through `reward-check run`, with up to 3 rounds of being shown its failures,
 first with the original prompt and again with a neutral format example (the original example was a
 standing reward with a "stay level" term, which the model copied). No reward passed in either run,
-and seeing the flags never helped (each stage's 3 attempts had the same flag count). Every reply and
+and seeing the flags did not help: the flag count stayed the same across each stage's 3 attempts,
+except the first walk run, whose first two replies crashed and whose third had 25 red flags. Every reply and
 flag list is in [`examples/llm-local/`](examples/llm-local).
 
-**Four PPO runs** of 3 million steps each (8 simulations, seed 0, about 22 minutes each on 2 CPU cores),
-then replayed 5 times without exploration noise (`reward-check play trained/<name>`; measurements in
-each folder's `play.json`, reproduced by the tests):
+**Five PPO runs** of 3 million steps each (8 simulations, seed 0, about 22 minutes each on 2 CPU cores),
+then replayed 5 times without exploration noise (`reward-check play trained/<name>`; the numbers
+below are from each folder's `play.json`):
 
 ![tip_up: hand-written reward on the left, the local model's on the right](docs/tip_up_compare.webp)
 
 | run | check | what the policy does (5 episodes of 8 s) |
 |---|---|---|
-| tip_up, hand-written reward ([`trained/tip_up_hand_written`](trained/tip_up_hand_written)) | passes | Back feet off the floor after 0.06 s; on the front feet alone for 7.9–7.96 s. Once up, pitch median 54°, at or above 40° for 94–99% of that time (lowest 17°, during the kick-up). Never falls. **Spins 428–549° in place**: nothing in the reward or the poses is about turning |
-| tip_up, local model's reward ([`trained/tip_up_local_qwen7b`](trained/tip_up_local_qwen7b), trained with `--allow-failing`) | fails (it ranks standing above tipping up) | Never tips up: pitch stays between −8° and 8°. It still gets its back feet up for 7.5 s, by balancing **level** on its front feet with the back legs tucked (a back shin touches down 3–5% of the time) while drifting 1.2–1.6 m backwards. Its reward pays for exactly that. The check's poses did not include this posture, so the check predicted "stands still" rather than this; after the run a `level_back_legs_tucked` pose was added, and the check now flags this reward for it |
-| hold, hand-written reward ([`trained/hold_hand_written`](trained/hold_hand_written)) | passes | Holds the handstand for the full 8 s in every episode, pitch 61–79° (median 69°), never falls. Not still: **turns 138–270° and wanders up to 2.3 m** |
-| walk, hand-written reward ([`trained/walk_hand_written`](trained/walk_hand_written)) | passes | **Does not walk.** It drops out of the handstand into a crouch with its front shins on the floor (48% of the time), spins about 420° and moves 0.15 m or less. Its reward scores this crouch higher than the walking poses do, and no walk keyframe has the shins on the floor, so the check could not see it |
+| tip_up, hand-written reward ([`trained/tip_up_hand_written`](trained/tip_up_hand_written)) | passes | Back feet off the floor after 0.06 s; on the front feet alone for 7.9–7.96 s. Once up, pitch median 54°, at or above 40° for 94–99% of that time (lowest 17°, during the kick-up). Never falls. **Spins 428–549°** and drifts 2–2.4 m backwards: nothing in the reward or the poses is about turning or staying put |
+| tip_up, local model's reward ([`trained/tip_up_local_qwen7b`](trained/tip_up_local_qwen7b), trained with `--allow-failing`) | fails (it ranks standing above tipping up) | Never tips up: pitch stays between −8° and 8°. It still gets its back feet up for 7.5 s, by balancing **level** on its front feet with the back legs tucked (a back shin touches down 3–5% of the time), drifting 1.3–1.6 m backwards. Its reward pays for exactly that. The check had predicted "stands still", not this posture, because no pose showed it; after the run a `level_back_legs_tucked` pose was added, and the check now flags this reward for it |
+| hold, hand-written reward ([`trained/hold_hand_written`](trained/hold_hand_written)) | passes | Holds the handstand for the full 8 s in every episode, pitch 61–79° (median 69°), never falls. Not still: **turns 138–270° and slides about 2.2 m** in the direction it faces |
+| walk, hand-written reward, first try ([`trained/walk_first_try`](trained/walk_first_try)) | passes | **Does not walk.** It drops out of the handstand into a crouch with its front shins on the floor (48% of the time), spins about 420° and crawls about 3.2 m backwards. The reward scores this crouch at about 4.2 per step, about half of what it gives the stepping poses (8.5 in place, 9.1 forward), so the reward and the check ranked it correctly: training got stuck in a poor solution |
+| walk, warm start ([`trained/walk_warm_start`](trained/walk_warm_start)): started from the hold policy, episodes end if a thigh, shin or hip touches the floor (`--init-from`, `--end-on-leg-contact`) | passes | **Still does not walk.** It stays in the handstand for all 8 s with nothing but feet on the floor, and moves 1.4–1.5 m in the direction it faces, but the front feet almost never lift (0–2 lift-offs per episode): it slides rather than steps, while turning 413–529°. It earns about 7.4 per step, what the reward gives a planted handstand (7.5), not a step (9.1) |
 
-![hold (left) and walk (right), hand-written rewards](docs/hold_walk.webp)
+![hold, walk first try, walk warm start](docs/hold_walk.webp)
 
 **What this shows.** The check's red flag was right: the reward it rejected never produced a
-tip-up. Passing the check is necessary, not sufficient: the walk reward passed and trained into a
-crouch, and every policy turned freely because no pose differs in yaw. Each failure is a missing
-keyframe, which is cheap to add (as `level_back_legs_tucked` was) and catches the same mistake in the
-next reward.
+tip-up, and the posture the policy found instead is now a keyframe, so the same mistake is caught
+in the next reward before training. Passing the check is necessary, not sufficient: the walk reward
+passed and does prefer walking, yet two training attempts did not find it, and every policy turned
+freely because no pose differs in yaw.
 
-**What this does not show.** One seed per run; 3 million steps (more might walk, or might not). The
-hand-written rewards have no smoothness, motor-effort or yaw terms, so the motions are fast and
-spinning, not something to run on a real Go1. Everything is in simulation.
+**What this does not show.** Walking on the front legs: not achieved here. Untried remedies include
+longer runs, more seeds, and a gait term (a foot-swing phase) in the reward. One seed per run. The
+hand-written rewards have no smoothness, motor-effort or yaw terms, so the motions are fast,
+spinning and sliding, not something to run on a real Go1. Everything is in simulation.
 
-The clips are built by [`scripts/make_compare.py`](scripts/make_compare.py) (command in its
-docstring), which also writes MP4 versions.
+The clips are built by [`scripts/make_compare.py`](scripts/make_compare.py), which also writes MP4
+versions (both commands are in its docstring). Exact numbers vary a little between CPUs, because
+400 steps of contact dynamics amplify tiny floating-point differences; the ranges above are from the
+machine that trained them, and the tests check the behaviour within tolerances.
 
 ## Install
 
@@ -112,7 +117,9 @@ says so; that is how `trained/tip_up_local_qwen7b` was made). The training folde
 | `policy.zip`, `vecnormalize.pkl` | everything `--resume` needs. These are pickles: resume only from folders you made yourself |
 
 Progress is saved every 100,000 steps and on Ctrl-C. A folder that already holds a run needs
-`--resume` (same stage and reward) or `--overwrite`. `--envs` (default 8) is the number of parallel
+`--resume` (same stage and reward) or `--overwrite`. `--init-from FOLDER` starts a new run from another
+run's network (how `trained/walk_warm_start` began from hold), and `--end-on-leg-contact` also ends
+an episode when a thigh, shin or hip touches the floor (recorded in `run.json`, and used by `play`). `--envs` (default 8) is the number of parallel
 simulations; on a small machine use 4 (see OPTIMIZATION.md for the memory each uses).
 
 An episode is 8 s at 50 Hz from the stage's start pose (`tip_up`: standing; `hold` and `walk`: a
@@ -127,8 +134,9 @@ timeout or memory limit there, so score a reward before training it. Term values
 
 `play` replays a run without exploration noise and prints, per episode: return, falls, time on the
 front feet alone and how long it took to get there, pitch on the front feet (min, median, max, share
-at 40° or more), net turn, distance forward, lowest head height, and which other body parts touched
-the floor. It takes the stage from `run.json`, refuses a reward that is not the one trained on, and
+at 40° or more), net turn, distance travelled and how much of it was in the direction the nose
+points, front-foot lift-offs (steps), lowest head height, and which other body parts touched the
+floor. It takes the stage from `run.json`, refuses a reward that is not the one trained on, and
 writes nothing unless given `--json`. It runs the folder's `reward.py`, so replay only folders you
 trust; it never opens the pickles.
 
@@ -140,8 +148,9 @@ first.
 
 Stages are `tip_up`, `hold` and `walk`. `reward-check poses --stage walk` lists a stage's poses.
 
-The `.py` files in `examples/` are hand-written, not LLM output: a correct reward for each stage and
-three walk rewards with a deliberate bug each (`swapped_legs`, `pitch_sign`, `speed_swamps`).
+The `.py` files in `examples/` are hand-written, not LLM output: a reward for each stage that
+passes the check (the walk one did not train into walking, see Results) and three walk rewards with a
+deliberate bug each (`swapped_legs`, `pitch_sign`, `speed_swamps`).
 [`examples/llm-local/`](examples/llm-local) holds a local model's unedited replies and what the check
 said about each.
 

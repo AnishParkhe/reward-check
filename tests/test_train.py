@@ -178,12 +178,6 @@ def test_resume_of_a_shipped_folder_says_why_and_changes_nothing(go1, tmp_path, 
     assert {p.name: p.read_bytes() for p in shipped.iterdir()} == before
 
 
-@pytest.mark.parametrize("args", [["--steps", "0"], ["--envs", "0"]])
-def test_train_rejects_nonsense_numbers(go1, tmp_path, args):
-    with pytest.raises(SystemExit):
-        main(["train", "--stage", "tip_up", GOOD, "--out", str(tmp_path / "p"), *args])
-
-
 def test_play_refuses_another_stage_and_changes_nothing(go1, capsys):
     shipped = TRAINED / "tip_up_hand_written"
     before = {p.name: p.read_bytes() for p in shipped.iterdir()}
@@ -207,8 +201,65 @@ SHIPPED = sorted(p.name for p in TRAINED.iterdir() if (p / "play.json").exists()
 
 @pytest.mark.parametrize("name", SHIPPED)
 def test_shipped_results_reproduce(go1, name):
-    """trained/<name>/play.json is what `play` measures today (same seeds)."""
+    """trained/<name>/play.json describes what `play` does today, within tolerances.
+
+    Exact numbers depend on the CPU's floating-point kernels (400 steps of contact dynamics amplify
+    tiny differences), so the behaviour is compared, not the digits: falls, time on the front feet,
+    pitch while on them and how fast it gets there. Turning and drift are left out: they vary most.
+    """
     folder = TRAINED / name
     saved = json.loads((folder / "play.json").read_text())
     _, now, _ = play(folder, episodes=len(saved), model_dir=go1)
-    assert now == saved
+    for was, new in zip(saved, now):
+        assert new["fell"] == was["fell"]
+        assert abs(new["steps"] - was["steps"]) <= (40 if was["fell"] else 0)
+        assert abs(new["seconds_on_front_feet_only"] - was["seconds_on_front_feet_only"]) <= 0.5
+        if was["seconds_on_front_feet_only"] >= 1:
+            pw, pn = was["pitch_deg_on_front_feet_only"], new["pitch_deg_on_front_feet_only"]
+            assert abs(pn["median"] - pw["median"]) <= 6
+            assert abs(pn["share_40_or_more"] - pw["share_40_or_more"]) <= 0.15
+        if was["seconds_to_front_feet_only"] is not None:
+            assert abs((new["seconds_to_front_feet_only"] or 99) - was["seconds_to_front_feet_only"]) <= 0.2
+
+
+def test_a_reward_error_during_training_names_its_line(go1):
+    model = load_model(go1, visuals=False)
+    terms = load_reward("def reward(s):\n    h = s.trunk_height\n    return {'x': 1.0 / (h - 0.1)}\n")
+    terms(make_state(model, model.key("home").qpos))   # fine, and fixes the fast path
+    low = model.key("home").qpos.copy()
+    low[2] = 0.1
+    with pytest.raises(RewardError, match="ZeroDivisionError at line 3"):
+        terms(make_state(model, low))
+
+
+@pytest.mark.parametrize("args", [["--seed", "-1"], ["--steps", "0"], ["--envs", "0"]])
+def test_train_rejects_nonsense_numbers(go1, tmp_path, args):
+    with pytest.raises(SystemExit):
+        main(["train", "--stage", "tip_up", GOOD, "--out", str(tmp_path / "p"), *args])
+
+
+def test_play_explains_a_folder_that_is_not_a_run(go1, tmp_path, capsys):
+    (tmp_path / "run.json").write_text("{}")
+    assert main(["play", str(tmp_path), "--model-dir", str(go1)]) == 2
+    assert "not a folder made by `train`" in capsys.readouterr().err
+
+
+def test_ctrl_c_with_worker_processes_saves_and_exits_cleanly(go1, tmp_path):
+    """Ctrl-C reaches the whole process group, workers included."""
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+    out = tmp_path / "p"
+    proc = subprocess.Popen([sys.executable, "-m", "reward_check", "train", "--stage", "tip_up", GOOD,
+                             "--out", str(out), "--steps", "10000000", "--envs", "2", "--model-dir", str(go1)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, text=True)
+    deadline = time.time() + 120
+    while not (out / "history.jsonl").exists() and time.time() < deadline:
+        time.sleep(0.5)
+    os.killpg(proc.pid, signal.SIGINT)
+    _, err = proc.communicate(timeout=120)
+    assert proc.returncode == 130, err
+    assert "progress saved" in err and "Traceback" not in err
+    assert json.loads((out / "run.json").read_text())["steps"] > 0

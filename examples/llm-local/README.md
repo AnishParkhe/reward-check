@@ -33,8 +33,9 @@ whole problem. It was not.
 | hold | 10 / 10 / 10 | 5 / 5 / 5 |
 | walk | error (`any()` called with two arguments) / error (`'bool' object is not iterable`) / 25 | 24 / 24 / 24 |
 
-No reward passed, and being shown the flags never changed the count: each stage's later attempts kept
-the earlier mistakes. The original-prompt counts are as saved at the time; scored against today's
+No reward passed. Being shown the flags changed the count only once: in the original-prompt walk
+run, the first two replies crashed and the third scored 25 red flags; everywhere else the later
+attempts kept the earlier mistakes. The original-prompt counts are as saved at the time; scored against today's
 keyframes, its `tip_up` replies get 6 red flags, the extra one from the `level_back_legs_tucked`
 pose that was added after a policy trained on attempt 1 found that posture (see the top-level README).
 

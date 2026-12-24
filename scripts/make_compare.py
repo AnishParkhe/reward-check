@@ -1,10 +1,15 @@
-"""Side-by-side clip of trained policies, as in docs/tip_up_compare.mp4 / .webp:
+"""Side-by-side clips of trained policies. The two in docs/ were made with:
 
-    python scripts/make_compare.py trained/tip_up_hand_written "hand-written reward (passes the check)" \\
-        trained/tip_up_local_qwen7b "local Qwen2.5-Coder 7B reward (fails)" --out docs/tip_up_compare
+    python scripts/make_compare.py \
+        trained/tip_up_hand_written "tip_up: hand-written reward (passes)" \
+        trained/tip_up_local_qwen7b "tip_up: local Qwen2.5-Coder 7B reward (fails)" --out docs/tip_up_compare
+    python scripts/make_compare.py trained/hold_hand_written "hold" \
+        trained/walk_first_try "walk, first try" \
+        trained/walk_warm_start "walk, warm start from hold" --out docs/hold_walk
 
 Each policy plays its first evaluation episode (seed 100, no exploration noise), filmed every other
-step at 25 fps with a camera that keeps the same side view as the robot turns. The clip ends at
+step at 25 fps by a camera that follows the robot's position but not its heading, over a
+checkered floor, so turning and drift show. The clip ends at
 the last frame of its final quarter where the FIRST policy has only its front feet down and the
 trunk pitched 40 degrees or more (so the hold frame shows the behaviour, not a mid-rock moment),
 then holds that frame for 1 s. Writes <out>.mp4 (H.264) and <out>.webp (animated, smaller).
@@ -62,8 +67,9 @@ def main():
     length = min(stop, *(len(f) for f, _ in clips))
     joined = [np.hstack([label(f[i][0], text) for f, text in clips]) for i in range(length)]
     write_video(joined, f"{args.out}.mp4")
-    images = [Image.fromarray(f).resize((f.shape[1] * 3 // 4, f.shape[0] * 3 // 4), Image.LANCZOS)
-              for f in joined[::2]]
+    scale = min(0.75, 900 / joined[0].shape[1])   # README-sized: at most 900 px wide
+    size = (round(joined[0].shape[1] * scale), round(joined[0].shape[0] * scale))
+    images = [Image.fromarray(f).resize(size, Image.LANCZOS) for f in joined[::2]]
     images += [images[-1]] * 12    # 1 s hold at 12.5 fps
     images[0].save(f"{args.out}.webp", save_all=True, append_images=images[1:], duration=80, loop=0,
                    quality=55, method=6)

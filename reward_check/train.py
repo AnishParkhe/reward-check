@@ -13,6 +13,7 @@ Files in a training folder (`--out`):
                     from folders you made yourself. `play` never opens them.
 """
 import builtins
+import contextlib
 import hashlib
 import json
 import math
@@ -64,7 +65,15 @@ def load_reward(code):
         return 0.0 if v is None or not math.isfinite(v) else max(-TERM_CLIP, min(TERM_CLIP, v))
 
     def terms(state):
-        out = fn(state.readonly())
+        try:
+            out = fn(state.readonly())
+        except Exception as e:   # same message `score` would give, with the reward's line number
+            line, trace = "?", e.__traceback__
+            while trace:
+                if trace.tb_frame.f_code.co_filename == "<reward>":
+                    line = trace.tb_lineno
+                trace = trace.tb_next
+            raise RewardError(f"the reward raised {type(e).__name__} at line {line}: {e}"[:300]) from None
         if isinstance(out, dict) and known[0] is not None and out.keys() == known[0]:
             try:
                 return {k: clip(float(v) if isinstance(v, (int, float)) else None) for k, v in out.items()}
@@ -97,11 +106,9 @@ def make_env_class():
         start pose. An episode is 8 s and ends early when the trunk touches the floor."""
         metadata = {"render_modes": ["rgb_array"], "render_fps": int(1 / CONTROL_DT)}
 
-        def __init__(self, code, stage, model_dir=None, visuals=False):
+        def __init__(self, code, stage, model_dir=None, visuals=False, end_on_leg_contact=False):
             from .model import load_model
             self.model = load_model(model_dir, visuals=visuals)
-            if visuals:
-                self.model.light_castshadow[:] = 0   # shadow maps leave speckles on this floor
             self.data = mujoco.MjData(self.model)
             self.reward_terms = load_reward(code)
             self.stage = stage
@@ -117,6 +124,11 @@ def make_env_class():
             self.floor = self.model.geom("floor").id
             self.trunk_geoms = {g for g in range(self.model.ngeom)
                                 if self.model.geom_bodyid[g] == self.trunk and self.model.geom_contype[g]}
+            # with end_on_leg_contact, thighs, shins and hips count as a fall too (only feet may touch)
+            self.end_on_leg_contact = end_on_leg_contact
+            self.leg_geoms = {g for g in range(self.model.ngeom) if self.model.geom_contype[g]
+                              and g != self.floor and g not in self.trunk_geoms
+                              and self.model.geom(g).name not in ("FR", "FL", "RR", "RL")}
             self.action_space = gym.spaces.Box(-1.0, 1.0, (self.model.nu,), np.float32)
             self.observation_space = gym.spaces.Box(-np.inf, np.inf, (OBS_SIZE,), np.float32)
             self.last_action = np.zeros(self.model.nu)
@@ -134,10 +146,10 @@ def make_env_class():
 
         def trunk_on_floor(self):
             d = self.data
+            ending = self.trunk_geoms | self.leg_geoms if self.end_on_leg_contact else self.trunk_geoms
             for i in range(d.ncon):
                 c = d.contact[i]
-                if (c.geom1 == self.floor and c.geom2 in self.trunk_geoms) or \
-                   (c.geom2 == self.floor and c.geom1 in self.trunk_geoms):
+                if (c.geom1 == self.floor and c.geom2 in ending) or (c.geom2 == self.floor and c.geom1 in ending):
                     return True
             return False
 
@@ -171,10 +183,9 @@ def make_env_class():
                 self.renderer = mujoco.Renderer(self.model, 360, 480)
                 self.camera = mujoco.MjvCamera()
                 self.camera.type = mujoco.mjtCamera.mjCAMERA_FREE
-                self.camera.distance, self.camera.elevation = 1.6, -12
-            r = self.data.xmat[self.trunk].reshape(3, 3)
-            heading = math.degrees(math.atan2(r[1, 0], r[0, 0]))
-            self.camera.azimuth = heading + 120          # keep the same side view as the robot turns
+                self.camera.distance, self.camera.elevation = 1.8, -18
+            # follows the robot's position, not its heading, so turning and drift are visible
+            self.camera.azimuth = 120
             self.camera.lookat[:] = self.data.xpos[self.trunk]
             self.renderer.update_scene(self.data, self.camera)
             return self.renderer.render()
@@ -225,7 +236,7 @@ def check_out_dir(out, code, stage, resume, overwrite):
 
 
 def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=False, overwrite=False,
-          check_report=None, log=print):
+          check_report=None, end_on_leg_contact=False, init_from=None, log=print):
     """PPO from scratch, or continued with resume. Saves every CHECKPOINT_EVERY steps and on Ctrl-C."""
     import torch
     from stable_baselines3 import PPO
@@ -236,6 +247,14 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
         raise ValueError("--steps and --envs must be at least 1")
     out = Path(out_dir)
     previous = check_out_dir(out, code, stage, resume, overwrite)
+    if previous is not None:
+        end_on_leg_contact = bool(previous.get("end_on_leg_contact", False))
+    if init_from is not None:
+        if resume:
+            raise ValueError("--init-from starts a new run; it cannot be combined with --resume")
+        missing = [f for f in ("policy.zip", "vecnormalize.pkl") if not (Path(init_from) / f).exists()]
+        if missing:
+            raise ValueError(f"--init-from {init_from}: missing {', '.join(missing)} (a folder made by `train`)")
     load_reward(code)   # a reward that does not even load fails here, before any worker starts
     # each simulation is its own process; more torch threads only contend for the same cores.
     # REWARD_CHECK_TORCH_THREADS=0 keeps PyTorch's default (used by scripts/measure.py as the baseline)
@@ -253,7 +272,10 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
 
     def factory(i):
         def make():
-            env = Env(code, stage, model_dir)
+            if n_envs > 1:   # a worker process: Ctrl-C is handled once, by the trainer
+                import signal
+                signal.signal(signal.SIGINT, signal.SIG_IGN)
+            env = Env(code, stage, model_dir, end_on_leg_contact=end_on_leg_contact)
             env.reset(seed=seed * 1000 + i)
             return env
         return make
@@ -271,12 +293,20 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
                     n_epochs=5, learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2,
                     ent_coef=0.0, policy_kwargs={"net_arch": list(NET_ARCH), "log_std_init": -0.5},
                     seed=seed, device="cpu", verbose=0)
+        if init_from is not None:
+            # start from another run's network and observation statistics (e.g. walk from hold)
+            model.set_parameters(str(Path(init_from) / "policy.zip"), exact_match=True, device="cpu")
+            donor = VecNormalize.load(str(Path(init_from) / "vecnormalize.pkl"), DummyVecEnv(
+                [lambda: Env(code, stage, model_dir)]))
+            venv.obs_rms = donor.obs_rms
 
     import gymnasium
     import mujoco
     import stable_baselines3
     run = previous or {"stage": stage, "seed": seed, "reward_sha256": sha256(code), "steps": 0,
-                       "seconds": 0.0, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+                       "seconds": 0.0, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                       "end_on_leg_contact": end_on_leg_contact,
+                       "init_from": None if init_from is None else Path(init_from).name}
     run.update({"simulations": n_envs, "reward_check": __version__, "mujoco": mujoco.__version__,
                 "stable_baselines3": stable_baselines3.__version__, "gymnasium": gymnasium.__version__,
                 "torch": torch.__version__, "control_hz": int(1 / CONTROL_DT), "episode_steps": EPISODE_STEPS})
@@ -324,7 +354,8 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
                     progress_bar=False)
     except KeyboardInterrupt:
         save()
-        venv.close()
+        with contextlib.suppress(Exception):
+            venv.close()
         raise
     except (EOFError, BrokenPipeError, ConnectionResetError):
         raise RewardError("a simulation stopped: the reward probably raised an error on a state the "
@@ -376,6 +407,10 @@ def episode(env, actor, seed, frames=None):
     contacts = {}
     yaw_prev, yaw_total = None, 0.0
     min_head = math.inf
+    lift_offs = {"FR": 0, "FL": 0}
+    prev_contact = None
+    last_xy = env.data.xpos[env.trunk][:2].copy()
+    path = along_heading = 0.0
     for t in range(EPISODE_STEPS):
         obs, r, fell, trunc, _ = env.step(actor.act(obs))
         total += r
@@ -386,7 +421,16 @@ def episode(env, actor, seed, frames=None):
             pitch_front_only.append(math.degrees(s.trunk_pitch))
             if to_front_only is None:
                 to_front_only = round((t + 1) * CONTROL_DT, 2)
+        if prev_contact is not None:
+            for leg in lift_offs:
+                lift_offs[leg] += prev_contact[leg] and not fc[leg]
+        prev_contact = dict(fc)
         m = env.data.xmat[env.trunk].reshape(3, 3)
+        xy = env.data.xpos[env.trunk][:2].copy()
+        moved, last_xy = xy - last_xy, xy
+        path += float(np.hypot(*moved))
+        heading = m[:2, 0] / (np.linalg.norm(m[:2, 0]) + 1e-9)   # where the nose points, on the floor
+        along_heading += float(moved @ heading)
         yaw = math.atan2(m[1, 0], m[0, 0])
         if yaw_prev is not None:
             yaw_total += (yaw - yaw_prev + math.pi) % (2 * math.pi) - math.pi
@@ -415,6 +459,9 @@ def episode(env, actor, seed, frames=None):
                                              "share_40_or_more": round(float(np.mean(p >= 40)), 2)},
             "net_turn_deg": round(math.degrees(yaw_total), 1),
             "forward_m": round(float(env.data.qpos[0] - env.q0[0]), 3),
+            "path_m": round(path, 2),
+            "along_heading_m": round(along_heading, 2),
+            "front_foot_lift_offs": dict(lift_offs),
             "min_head_height_m": round(min_head, 3),
             # parts other than the feet that touched the floor, as a share of the episode's steps
             "share_of_steps_touching_floor": {k: round(v / steps, 3) for k, v in sorted(contacts.items())}}
@@ -428,6 +475,11 @@ def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, 
     """
     out = Path(out_dir)
     run = json.loads((out / "run.json").read_text())
+    missing = [k for k in ("stage", "reward_sha256") if k not in run]
+    if missing:
+        raise ValueError(f"{out}/run.json lacks {', '.join(missing)}: not a folder made by `train`")
+    if run["stage"] not in START_POSES:
+        raise ValueError(f"{out}/run.json names an unknown stage {run['stage']!r}")
     if stage is not None and stage != run["stage"]:
         raise ValueError(f"{out} was trained on stage {run['stage']}, not {stage}")
     stage = run["stage"]
@@ -438,7 +490,8 @@ def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, 
         raise ValueError("--episodes must be at least 1")
     actor = Actor(out)
     Env = make_env_class()
-    env = Env(code, stage, model_dir, visuals=video is not None or record)
+    env = Env(code, stage, model_dir, visuals=video is not None or record,
+              end_on_leg_contact=bool(run.get("end_on_leg_contact", False)))
     frames = [] if video is not None or record else None
     results = [episode(env, actor, seed + ep, frames if ep == 0 else None) for ep in range(episodes)]
     env.close()
