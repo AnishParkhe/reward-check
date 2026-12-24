@@ -1,117 +1,127 @@
 [
  {
-  "return": 2981.84,
+  "return": 3188.04,
   "steps": 400,
   "fell": false,
   "seconds_to_front_feet_only": 0.02,
   "seconds_on_front_feet_only": 8.0,
   "pitch_deg_on_front_feet_only": {
-   "min": 63.6,
-   "median": 68.4,
-   "max": 71.1,
+   "min": 69.6,
+   "median": 72.2,
+   "max": 74.8,
    "share_40_or_more": 1.0
   },
-  "net_turn_deg": 505.1,
-  "forward_m": 0.561,
-  "path_m": 3.27,
-  "along_heading_m": 1.44,
+  "net_turn_deg": 736.1,
+  "forward_m": 0.064,
+  "net_displacement_m": 0.07,
+  "path_m": 4.01,
+  "along_heading_m": 3.68,
+  "sideways_m": 1.45,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
   },
-  "min_head_height_m": 0.215,
+  "min_head_height_m": 0.207,
   "share_of_steps_touching_floor": {}
  },
  {
-  "return": 2925.11,
+  "return": 3184.96,
   "steps": 400,
   "fell": false,
   "seconds_to_front_feet_only": 0.02,
   "seconds_on_front_feet_only": 8.0,
   "pitch_deg_on_front_feet_only": {
-   "min": 64.5,
-   "median": 67.6,
-   "max": 71.3,
+   "min": 69.3,
+   "median": 72.2,
+   "max": 74.6,
    "share_40_or_more": 1.0
   },
-  "net_turn_deg": 413.0,
-  "forward_m": 0.023,
-  "path_m": 3.41,
-  "along_heading_m": 1.41,
+  "net_turn_deg": 735.6,
+  "forward_m": -0.025,
+  "net_displacement_m": 0.04,
+  "path_m": 3.99,
+  "along_heading_m": 3.64,
+  "sideways_m": 1.48,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
   },
-  "min_head_height_m": 0.223,
+  "min_head_height_m": 0.208,
   "share_of_steps_touching_floor": {}
  },
  {
-  "return": 2989.97,
+  "return": 3186.88,
   "steps": 400,
   "fell": false,
   "seconds_to_front_feet_only": 0.02,
   "seconds_on_front_feet_only": 8.0,
   "pitch_deg_on_front_feet_only": {
-   "min": 64.7,
-   "median": 68.0,
-   "max": 72.5,
+   "min": 69.5,
+   "median": 72.2,
+   "max": 75.5,
    "share_40_or_more": 1.0
   },
-  "net_turn_deg": 496.1,
-  "forward_m": 0.591,
-  "path_m": 3.24,
-  "along_heading_m": 1.37,
+  "net_turn_deg": 748.5,
+  "forward_m": 0.09,
+  "net_displacement_m": 0.1,
+  "path_m": 3.99,
+  "along_heading_m": 3.67,
+  "sideways_m": 1.4,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
   },
-  "min_head_height_m": 0.214,
+  "min_head_height_m": 0.209,
   "share_of_steps_touching_floor": {}
  },
  {
-  "return": 2993.21,
+  "return": 3184.58,
   "steps": 400,
   "fell": false,
   "seconds_to_front_feet_only": 0.02,
   "seconds_on_front_feet_only": 8.0,
   "pitch_deg_on_front_feet_only": {
-   "min": 65.4,
-   "median": 68.7,
-   "max": 73.0,
+   "min": 69.7,
+   "median": 72.2,
+   "max": 76.5,
    "share_40_or_more": 1.0
   },
-  "net_turn_deg": 529.0,
-  "forward_m": 0.68,
-  "path_m": 3.21,
-  "along_heading_m": 1.46,
+  "net_turn_deg": 747.2,
+  "forward_m": 0.07,
+  "net_displacement_m": 0.09,
+  "path_m": 3.98,
+  "along_heading_m": 3.66,
+  "sideways_m": 1.38,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
   },
-  "min_head_height_m": 0.204,
+  "min_head_height_m": 0.205,
   "share_of_steps_touching_floor": {}
  },
  {
-  "return": 2992.68,
+  "return": 3185.73,
   "steps": 400,
   "fell": false,
   "seconds_to_front_feet_only": 0.02,
   "seconds_on_front_feet_only": 8.0,
   "pitch_deg_on_front_feet_only": {
-   "min": 62.5,
-   "median": 67.7,
-   "max": 72.1,
+   "min": 69.8,
+   "median": 72.2,
+   "max": 76.6,
    "share_40_or_more": 1.0
   },
-  "net_turn_deg": 457.1,
-  "forward_m": 0.938,
-  "path_m": 3.34,
-  "along_heading_m": 1.48,
+  "net_turn_deg": 735.6,
+  "forward_m": 0.083,
+  "net_displacement_m": 0.09,
+  "path_m": 3.97,
+  "along_heading_m": 3.66,
+  "sideways_m": 1.36,
   "front_foot_lift_offs": {
-   "FR": 2,
+   "FR": 0,
    "FL": 0
   },
-  "min_head_height_m": 0.219,
+  "min_head_height_m": 0.206,
   "share_of_steps_touching_floor": {}
  }
 ]

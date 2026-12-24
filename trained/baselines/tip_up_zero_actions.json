@@ -1,0 +1,127 @@
+[
+ {
+  "return": 394.41,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": null,
+  "seconds_on_front_feet_only": 0.0,
+  "pitch_deg_on_front_feet_only": {
+   "min": null,
+   "median": null,
+   "max": null,
+   "share_40_or_more": null
+  },
+  "net_turn_deg": -0.0,
+  "forward_m": -0.013,
+  "net_displacement_m": 0.01,
+  "path_m": 0.03,
+  "along_heading_m": -0.01,
+  "sideways_m": 0.0,
+  "front_foot_lift_offs": {
+   "FR": 0,
+   "FL": 0
+  },
+  "min_head_height_m": 0.255,
+  "share_of_steps_touching_floor": {}
+ },
+ {
+  "return": 394.73,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": null,
+  "seconds_on_front_feet_only": 0.0,
+  "pitch_deg_on_front_feet_only": {
+   "min": null,
+   "median": null,
+   "max": null,
+   "share_40_or_more": null
+  },
+  "net_turn_deg": -0.1,
+  "forward_m": -0.01,
+  "net_displacement_m": 0.01,
+  "path_m": 0.02,
+  "along_heading_m": -0.01,
+  "sideways_m": 0.01,
+  "front_foot_lift_offs": {
+   "FR": 0,
+   "FL": 0
+  },
+  "min_head_height_m": 0.256,
+  "share_of_steps_touching_floor": {}
+ },
+ {
+  "return": 391.17,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": null,
+  "seconds_on_front_feet_only": 0.0,
+  "pitch_deg_on_front_feet_only": {
+   "min": null,
+   "median": null,
+   "max": null,
+   "share_40_or_more": null
+  },
+  "net_turn_deg": -0.2,
+  "forward_m": -0.011,
+  "net_displacement_m": 0.01,
+  "path_m": 0.02,
+  "along_heading_m": -0.01,
+  "sideways_m": 0.0,
+  "front_foot_lift_offs": {
+   "FR": 0,
+   "FL": 0
+  },
+  "min_head_height_m": 0.256,
+  "share_of_steps_touching_floor": {}
+ },
+ {
+  "return": 393.99,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": null,
+  "seconds_on_front_feet_only": 0.0,
+  "pitch_deg_on_front_feet_only": {
+   "min": null,
+   "median": null,
+   "max": null,
+   "share_40_or_more": null
+  },
+  "net_turn_deg": 0.0,
+  "forward_m": -0.01,
+  "net_displacement_m": 0.01,
+  "path_m": 0.02,
+  "along_heading_m": -0.01,
+  "sideways_m": 0.0,
+  "front_foot_lift_offs": {
+   "FR": 0,
+   "FL": 0
+  },
+  "min_head_height_m": 0.255,
+  "share_of_steps_touching_floor": {}
+ },
+ {
+  "return": 395.57,
+  "steps": 400,
+  "fell": false,
+  "seconds_to_front_feet_only": null,
+  "seconds_on_front_feet_only": 0.0,
+  "pitch_deg_on_front_feet_only": {
+   "min": null,
+   "median": null,
+   "max": null,
+   "share_40_or_more": null
+  },
+  "net_turn_deg": -0.1,
+  "forward_m": -0.009,
+  "net_displacement_m": 0.01,
+  "path_m": 0.02,
+  "along_heading_m": -0.01,
+  "sideways_m": 0.0,
+  "front_foot_lift_offs": {
+   "FR": 0,
+   "FL": 0
+  },
+  "min_head_height_m": 0.255,
+  "share_of_steps_touching_floor": {}
+ }
+]

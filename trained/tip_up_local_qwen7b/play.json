@@ -13,8 +13,10 @@
   },
   "net_turn_deg": -4.2,
   "forward_m": -1.615,
+  "net_displacement_m": 1.67,
   "path_m": 1.89,
   "along_heading_m": -1.63,
+  "sideways_m": 0.71,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
@@ -38,8 +40,10 @@
   },
   "net_turn_deg": -29.8,
   "forward_m": -1.249,
+  "net_displacement_m": 1.52,
   "path_m": 1.72,
   "along_heading_m": -1.48,
+  "sideways_m": 0.64,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
@@ -63,8 +67,10 @@
   },
   "net_turn_deg": -11.7,
   "forward_m": -1.327,
+  "net_displacement_m": 1.4,
   "path_m": 1.65,
   "along_heading_m": -1.38,
+  "sideways_m": 0.65,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
@@ -88,8 +94,10 @@
   },
   "net_turn_deg": 26.2,
   "forward_m": -1.403,
+  "net_displacement_m": 1.41,
   "path_m": 1.66,
   "along_heading_m": -1.31,
+  "sideways_m": 0.74,
   "front_foot_lift_offs": {
    "FR": 1,
    "FL": 0
@@ -113,8 +121,10 @@
   },
   "net_turn_deg": 25.0,
   "forward_m": -1.384,
+  "net_displacement_m": 1.4,
   "path_m": 1.67,
   "along_heading_m": -1.35,
+  "sideways_m": 0.78,
   "front_foot_lift_offs": {
    "FR": 0,
    "FL": 0
