@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reward-check"
+version = "0.2.0"
+description = "Check LLM-written reward functions on hand-posed Unitree Go1 keyframes before training."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Anish Parkhe" }]
+requires-python = ">=3.10"
+# mujoco-core is MuJoCo without the viewer and GL packages; it needs Python 3.11 or newer.
+dependencies = [
+    "mujoco-core>=4.0,<5; python_version >= '3.11'",
+    "mujoco>=3.3.3,<4; python_version < '3.11'",
+    "numpy",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+render = ["pillow>=10.1", "pyopengl", "glfw"]
+test = ["reward-check[render]", "pytest"]
+
+[project.scripts]
+reward-check = "reward_check.cli:main"
+
+[tool.setuptools]
+packages = ["reward_check", "reward_check.keyframes"]
+
+[tool.setuptools.package-data]
+"reward_check.keyframes" = ["*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

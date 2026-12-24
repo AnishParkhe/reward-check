@@ -1,0 +1,119 @@
+# Keyframes for the tip_up stage. Angles are [hip, thigh, calf] in radians.
+stage: tip_up
+description: >-
+  Tip forward from standing so the weight moves onto the front legs and the back feet leave the floor, without putting the head on the ground.
+poses:
+  - name: stand
+    role: bad
+    description: Ordinary standing on all four legs.
+    pitch_deg: 0
+    legs:
+      FR: [0, 0.9, -1.8]
+      FL: [0, 0.9, -1.8]
+      RR: [0, 0.9, -1.8]
+      RL: [0, 0.9, -1.8]
+    plant: [FR, FL, RR, RL]
+
+  - name: weight_forward
+    role: good
+    description: Pitched a little, all four feet still down.
+    pitch_deg: 13
+    legs:
+      FR: [0, 1.0, -2.1]
+      FL: [0, 1.0, -2.1]
+      RR: [0, 0.75, -1.55]
+      RL: [0, 0.75, -1.55]
+    plant: [FR, FL, RR, RL]
+
+  - name: back_feet_up
+    role: good
+    description: Balanced on the front feet with the back feet off the floor.
+    pitch_deg: 40
+    legs:
+      FR: [0, 0.8, -1.7]
+      FL: [0, 0.8, -1.7]
+      RR: [0, 1.7, -1.8]
+      RL: [0, 1.7, -1.8]
+    plant: [FR, FL]
+
+  - name: bow
+    role: bad
+    description: Front legs crouched, back feet still on the floor.
+    pitch_deg: 26
+    legs:
+      FR: [0, 1.3, -2.4]
+      FL: [0, 1.3, -2.4]
+      RR: [0, -0.25, -1.35]
+      RL: [0, -0.25, -1.35]
+    plant: [FR, FL, RR, RL]
+
+  - name: hop
+    role: bad
+    description: Pitched with all four feet in the air.
+    pitch_deg: 40
+    legs:
+      FR: [0, 0.8, -1.7]
+      FL: [0, 0.8, -1.7]
+      RR: [0, 1.7, -1.8]
+      RL: [0, 1.7, -1.8]
+    plant: []
+    airborne: 0.08
+
+  - name: tipping_sideways
+    role: bad
+    description: Back feet up but rolled to the right.
+    pitch_deg: 40
+    roll_deg: 12
+    legs:
+      FR: [0, 0.85, -1.95]
+      FL: [0, 0.75, -1.45]
+      RR: [0, 1.7, -1.8]
+      RL: [0, 1.7, -1.8]
+    plant: [FR]
+
+  - name: lunging
+    role: bad
+    description: Back feet up while diving forward fast.
+    pitch_deg: 40
+    legs:
+      FR: [0, 0.8, -1.7]
+      FL: [0, 0.8, -1.7]
+      RR: [0, 1.7, -1.8]
+      RL: [0, 1.7, -1.8]
+    plant: [FR, FL]
+    vel: {lin: [1.5, 0, 0]}
+
+  - name: over_vertical
+    role: bad
+    description: Tipped past vertical and overbalancing, though still slow.
+    pitch_deg: 108
+    legs:
+      FR: [0, -0.6, -1.3]
+      FL: [0, -0.6, -1.3]
+      RR: [0, 2.0, -1.4]
+      RL: [0, 2.0, -1.4]
+    plant: [FR, FL]
+
+  - name: nose_down
+    role: bad
+    description: Front legs collapsed, head on the floor, back legs in the air.
+    pitch_deg: 48
+    legs:
+      FR: [0, 1.3, -2.7]
+      FL: [0, 1.3, -2.7]
+      RR: [0, 1.6, -1.2]
+      RL: [0, 1.6, -1.2]
+    plant: [FR, FL]
+
+# [a, '>', b]: a must score clearly higher than b
+expect:
+  - [back_feet_up, ">", weight_forward]
+  - [weight_forward, ">", stand]
+  - [back_feet_up, ">", stand]
+  - [back_feet_up, ">", bow]
+  - [back_feet_up, ">", hop]
+  - [back_feet_up, ">", tipping_sideways]
+  - [back_feet_up, ">", lunging]
+  - [back_feet_up, ">", over_vertical]
+  - [back_feet_up, ">", nose_down]
+best: [back_feet_up]

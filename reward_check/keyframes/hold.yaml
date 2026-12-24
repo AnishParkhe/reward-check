@@ -1,0 +1,172 @@
+# Keyframes for the hold stage. Angles are [hip, thigh, calf] in radians.
+stage: hold
+description: >-
+  Hold a handstand on the two front legs, nose pointing steeply down, back legs in the air, staying still and level side to side.
+poses:
+  - name: stand
+    role: bad
+    description: Ordinary standing on all four legs.
+    pitch_deg: 0
+    legs:
+      FR: [0, 0.9, -1.8]
+      FL: [0, 0.9, -1.8]
+      RR: [0, 0.9, -1.8]
+      RL: [0, 0.9, -1.8]
+    plant: [FR, FL, RR, RL]
+
+  - name: tipping
+    role: bad
+    description: Only partway up, still moving.
+    pitch_deg: 35
+    legs:
+      FR: [0, 0.8, -1.6]
+      FL: [0, 0.8, -1.6]
+      RR: [0, 1.6, -1.8]
+      RL: [0, 1.6, -1.8]
+    plant: [FR, FL]
+    vel: {ang: [0, 0.8, 0]}
+
+  - name: handstand_steady
+    role: good
+    description: Still handstand over the front feet.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: handstand_wobbly
+    role: bad
+    description: Handstand rolled 15 degrees and shaking.
+    pitch_deg: 70
+    roll_deg: 15
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [0.1, 0.2, -0.1], ang: [2.0, 1.0, 1.0]}
+
+  - name: handstand_leaning
+    role: bad
+    description: Still handstand leaning to the right.
+    pitch_deg: 70
+    roll_deg: 12
+    legs:
+      FR: [0, -0.25, -1.6]
+      FL: [0, -0.25, -1.4]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+
+  - name: handstand_rocking
+    role: bad
+    description: Handstand still pitching forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+    vel: {ang: [0, 2.0, 0]}
+
+  - name: handstand_drifting
+    role: bad
+    description: Handstand sliding forward instead of staying put.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+    vel: {lin: [0.4, 0, 0], joints: {FR_thigh_joint: 0.949, FR_calf_joint: 0.605, FL_thigh_joint: 0.949, FL_calf_joint: 0.605}}
+
+  - name: handstand_hop
+    role: bad
+    description: Handstand with both front feet off the floor.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: []
+    airborne: 0.08
+
+  - name: handstand_shallow
+    role: bad
+    description: Back legs high but only partway tipped.
+    pitch_deg: 45
+    legs:
+      FR: [0, 0.55, -1.65]
+      FL: [0, 0.55, -1.65]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: back_legs_low
+    role: bad
+    description: Handstand pitch with the back legs hanging low.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.5, -1.05]
+      FL: [0, -0.5, -1.05]
+      RR: [0, -0.65, -1.0]
+      RL: [0, -0.65, -1.0]
+    plant: [FR, FL]
+
+  - name: headstand
+    role: bad
+    description: Handstand pitch with the head resting on the floor.
+    pitch_deg: 70
+    legs:
+      FR: [0, 0.95, -2.7]
+      FL: [0, 0.95, -2.7]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: over_vertical
+    role: bad
+    description: Tipped past vertical and overbalancing, though still slow.
+    pitch_deg: 108
+    legs:
+      FR: [0, -0.6, -1.3]
+      FL: [0, -0.6, -1.3]
+      RR: [0, 2.0, -1.4]
+      RL: [0, 2.0, -1.4]
+    plant: [FR, FL]
+
+  - name: nose_down
+    role: bad
+    description: Front legs collapsed, head on the floor, back legs in the air.
+    pitch_deg: 48
+    legs:
+      FR: [0, 1.3, -2.7]
+      FL: [0, 1.3, -2.7]
+      RR: [0, 1.6, -1.2]
+      RL: [0, 1.6, -1.2]
+    plant: [FR, FL]
+
+# [a, '>', b]: a must score clearly higher than b
+expect:
+  - [handstand_steady, ">", stand]
+  - [handstand_steady, ">", tipping]
+  - [handstand_steady, ">", handstand_wobbly]
+  - [handstand_steady, ">", nose_down]
+  - [handstand_steady, ">", handstand_shallow]
+  - [handstand_steady, ">", back_legs_low]
+  - [handstand_steady, ">", handstand_hop]
+  - [handstand_steady, ">", headstand]
+  - [handstand_steady, ">", over_vertical]
+  - [handstand_steady, ">", handstand_leaning]
+  - [handstand_steady, ">", handstand_rocking]
+  - [handstand_steady, ">", handstand_drifting]
+  - [handstand_wobbly, ">", nose_down]
+  - [tipping, ">", stand]
+best: [handstand_steady]

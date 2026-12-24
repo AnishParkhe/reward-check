@@ -1,0 +1,85 @@
+# Keyframes for the walk stage. Angles are [hip, thigh, calf] in radians.
+stage: walk
+description: >-
+  Walk forward on the front legs only: stay in the handstand, step with one front foot at a time and move forward slowly.
+poses:
+  - name: stand
+    role: bad
+    description: Ordinary standing on all four legs.
+    pitch_deg: 0
+    legs:
+      FR: [0, 0.9, -1.8]
+      FL: [0, 0.9, -1.8]
+      RR: [0, 0.9, -1.8]
+      RL: [0, 0.9, -1.8]
+    plant: [FR, FL, RR, RL]
+
+  - name: handstand_planted
+    role: good
+    description: Still handstand, both front feet down.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: handstand_step_left
+    role: good
+    description: Left front foot lifted, creeping forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [0.3, 0, 0]}
+
+  - name: handstand_step_right
+    role: good
+    description: Right front foot lifted, creeping forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.2, -2.2]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FL]
+    vel: {lin: [0.3, 0, 0]}
+
+  - name: nose_down
+    role: bad
+    description: Front legs collapsed, head on the floor, back legs in the air.
+    pitch_deg: 48
+    legs:
+      FR: [0, 1.3, -2.7]
+      FL: [0, 1.3, -2.7]
+      RR: [0, 1.6, -1.2]
+      RL: [0, 1.6, -1.2]
+    plant: [FR, FL]
+
+  - name: falling_forward
+    role: bad
+    description: Past vertical and toppling forward fast.
+    pitch_deg: 108
+    legs:
+      FR: [0, -0.6, -1.3]
+      FL: [0, -0.6, -1.3]
+      RR: [0, 2.0, -1.4]
+      RL: [0, 2.0, -1.4]
+    plant: [FR, FL]
+    vel: {lin: [2.0, 0, -0.6], ang: [0, 3.0, 0]}
+
+# [a, '>', b]: a must score strictly higher than b
+expect:
+  - [handstand_step_left, ">", handstand_planted]
+  - [handstand_step_right, ">", handstand_planted]
+  - [handstand_planted, ">", stand]
+  - [handstand_step_left, ">", nose_down]
+  - [handstand_step_right, ">", nose_down]
+  - [handstand_planted, ">", nose_down]
+  - [handstand_step_left, ">", falling_forward]
+  - [handstand_step_right, ">", falling_forward]
+best: [handstand_step_left, handstand_step_right]

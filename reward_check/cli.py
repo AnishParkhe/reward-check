@@ -1,0 +1,189 @@
+"""Command line entry point. Exit codes: 0 no red flags, 1 red flags, 2 error, 130 interrupted."""
+import argparse
+import ast
+import datetime
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+# No heavy linear algebra here. One BLAS thread keeps the process single-threaded, so the
+# sandbox can fork (milliseconds) however many cores there are. Set before numpy is imported.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+from . import keyframes, llm  # noqa: E402
+from .check import check  # noqa: E402
+from .prompt import build_prompt, build_repair_prompt  # noqa: E402
+from .report import format_report  # noqa: E402
+from .sandbox import RewardError, extract_code  # noqa: E402
+
+
+def _seconds(text):
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError("must be a positive, finite number of seconds")
+    return value
+
+
+def _rounds(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _image(text):
+    if Path(text).suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        raise argparse.ArgumentTypeError("the file name must end in .png or .jpg")
+    return text
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="reward-check", description="Check a reward function "
+                                     "on hand-posed Go1 keyframes before training.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, help, model=True):
+        p = commands.add_parser(name, help=help)
+        which = p.add_mutually_exclusive_group(required=True)
+        which.add_argument("--stage", choices=keyframes.STAGES, help="a built-in stage")
+        which.add_argument("--keyframes", metavar="FILE", help="your own keyframe YAML")
+        if model:
+            p.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
+        return p
+
+    score = command("score", "score an existing reward file")
+    score.add_argument("file")
+    run = command("run", "ask an LLM for a reward, then score it")
+    run.add_argument("description", nargs="?", help="what you want (default: stage description)")
+    server = run.add_mutually_exclusive_group(required=True)
+    server.add_argument("--ollama", metavar="MODEL", help="Ollama model name")
+    server.add_argument("--openai-url", help="OpenAI-compatible server (also give --model)")
+    run.add_argument("--model", help="model name for --openai-url")
+    run.add_argument("--ollama-url", default=llm.OLLAMA_URL)
+    run.add_argument("--rounds", type=_rounds, default=1,
+                     help="send the flags back and ask for a fix, up to this many attempts")
+    for p in (score, run):
+        p.add_argument("--json", metavar="FILE", help="also write the full report as JSON")
+        p.add_argument("--render", metavar="IMAGE", type=_image,
+                       help="also draw the poses with their scores (.png or .jpg)")
+        p.add_argument("--no-color", action="store_true")
+        p.add_argument("--timeout", type=_seconds, default=5.0, help="seconds for the reward code")
+    command("prompt", "print the LLM prompt", model=False).add_argument("description", nargs="?")
+    command("poses", "list a stage's keyframes").add_argument("--render", metavar="IMAGE",
+                                                             type=_image)
+    commands.add_parser("fetch-model", help="download the Go1 model from MuJoCo Menagerie")
+    return parser
+
+
+def _render(model, stage, report, path):
+    from .render import RenderUnavailable, render_grid
+    try:
+        render_grid(model, stage, report, path)
+        print(f"rendered {path}")
+    except RenderUnavailable as e:
+        print(f"rendering skipped, not available here: {e}", file=sys.stderr)
+
+
+def _show(args, stage, model, report):
+    print(format_report(report, colour=sys.stdout.isatty() and not args.no_color))
+    if args.json:
+        Path(args.json).write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    if args.render:
+        _render(model, stage, report, args.render)
+    return 0 if report["passed"] else 1
+
+
+def _run(args, stage, model):
+    """Ask the LLM; with --rounds, send the flags back until the reward passes."""
+    if args.openai_url and not args.model:
+        raise llm.LLMError("--openai-url also needs --model")
+    task = build_prompt(stage.description, args.description or stage.description)
+    folder = Path("runs") / f"{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{stage.name}"
+    prompt = task
+    for attempt in range(1, args.rounds + 1):
+        saved = folder / f"attempt-{attempt}"
+        saved.mkdir(parents=True)
+        (saved / "prompt.txt").write_text(prompt, encoding="utf-8")
+        reply = (llm.ollama_generate(prompt, args.ollama, args.ollama_url) if args.ollama
+                 else llm.openai_generate(prompt, args.model, args.openai_url))
+        (saved / "reply.txt").write_text(reply, encoding="utf-8")
+        report, code, error = None, reply, None
+        try:
+            code = extract_code(reply)
+            (saved / "reward.py").write_text(code, encoding="utf-8")
+            report = check(code, stage, args.timeout)
+            (saved / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False))
+            flags = "\n".join(f["message"] for f in report["flags"])
+        except RewardError as e:
+            error = e
+            flags = f"ERROR: {e}"
+        (saved / "flags.txt").write_text(flags + "\n", encoding="utf-8")
+        if report and report["passed"]:
+            break
+        if attempt < args.rounds:
+            print(f"round {attempt}: red flags, asking for a fix")
+            prompt = build_repair_prompt(task, code, flags)
+    print(f"saved each attempt in {folder}\n")
+    if report is None:
+        raise RewardError(f"round {attempt}: {error}")
+    status = _show(args, stage, model, report)
+    if args.rounds > 1:
+        print(f"\nclean after {attempt} round(s)" if report["passed"] else
+              f"\nstill has red flags after {attempt} round(s)")
+    return status
+
+
+def dispatch(args):
+    if args.command == "fetch-model":
+        from .model import fetch_model
+        print(f"model ready in {fetch_model()}")
+        return 0
+    source = args.stage or Path(args.keyframes)
+    if args.command == "prompt":
+        spec, _ = keyframes.read_spec(source)
+        print(build_prompt(spec["description"], args.description or spec["description"]))
+        return 0
+    stage, model = keyframes.load(source, args.model_dir, render=bool(args.render))
+    if args.command == "poses":
+        print(f"{stage.name}: {stage.description}\n")
+        for p in stage.poses:
+            print(f"{p.name} ({p.role}): {p.description}")
+            print(f"    pitch {math.degrees(p.state.trunk_pitch):.0f} deg, head "
+                  f"{p.state.head_height:.2f} m, feet down: "
+                  f"{' '.join(k for k, v in p.state.foot_contact.items() if v) or 'none'}")
+            for problem in p.problems:
+                print(f"    PROBLEM: {problem}")
+        if args.render:
+            _render(model, stage, None, args.render)
+        return 0
+    if args.command == "run":
+        return _run(args, stage, model)
+    text = Path(args.file).read_text(encoding="utf-8")
+    try:
+        ast.parse(text)
+        code = text  # a plain Python file
+    except (SyntaxError, ValueError, RecursionError):
+        code = extract_code(text)  # a whole LLM reply
+    return _show(args, stage, model, check(code, stage, args.timeout))
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return dispatch(args)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    except Exception as e:
+        import subprocess
+        expected = (RewardError, llm.LLMError, OSError, ValueError, subprocess.CalledProcessError)
+        if not isinstance(e, expected):
+            raise
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

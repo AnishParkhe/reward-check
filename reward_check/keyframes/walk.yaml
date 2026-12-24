@@ -1,0 +1,216 @@
+# Keyframes for the walk stage. Angles are [hip, thigh, calf] in radians.
+stage: walk
+description: >-
+  Walk forward on the front legs only: stay in the handstand, step with one front foot at a time and move forward slowly.
+poses:
+  - name: stand
+    role: bad
+    description: Ordinary standing on all four legs.
+    pitch_deg: 0
+    legs:
+      FR: [0, 0.9, -1.8]
+      FL: [0, 0.9, -1.8]
+      RR: [0, 0.9, -1.8]
+      RL: [0, 0.9, -1.8]
+    plant: [FR, FL, RR, RL]
+
+  - name: handstand_planted
+    role: good
+    description: Still handstand, both front feet down.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: handstand_step_left
+    role: good
+    description: Left front foot swinging forward, creeping forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [0.3, 0, 0], joints: {FR_thigh_joint: 0.712, FR_calf_joint: 0.454, FL_thigh_joint: -2.0}}
+
+  - name: handstand_step_right
+    role: good
+    description: Right front foot swinging forward, creeping forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.2, -2.2]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FL]
+    vel: {lin: [0.3, 0, 0], joints: {FL_thigh_joint: 0.712, FL_calf_joint: 0.454, FR_thigh_joint: -2.0}}
+
+  - name: handstand_step_in_place
+    role: good
+    description: Left foot swinging forward but the trunk not moving yet.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [0, 0, 0], joints: {FL_thigh_joint: -2.0}}
+
+  - name: handstand_step_backward
+    role: bad
+    description: Left front foot lifted but swinging backward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [0.3, 0, 0], joints: {FR_thigh_joint: 0.712, FR_calf_joint: 0.454, FL_thigh_joint: 2.0}}
+
+  - name: handstand_step_reversing
+    role: bad
+    description: Stepping while walking backward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [-0.3, 0, 0], joints: {FR_thigh_joint: -0.712, FR_calf_joint: -0.454, FL_thigh_joint: 2.0}}
+
+  - name: handstand_rushing
+    role: bad
+    description: Stepping while travelling far too fast.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.2, -2.2]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR]
+    vel: {lin: [1.5, 0, 0], joints: {FR_thigh_joint: 3.56, FR_calf_joint: 2.27, FL_thigh_joint: -2.0}}
+
+  - name: handstand_hop
+    role: bad
+    description: Handstand with both front feet off the floor.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: []
+    airborne: 0.08
+
+  - name: handstand_rocking
+    role: bad
+    description: Handstand still pitching forward.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.25, -1.5]
+      FL: [0, -0.25, -1.5]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+    vel: {ang: [0, 2.0, 0]}
+
+  - name: handstand_shallow
+    role: bad
+    description: Back legs high but only partway tipped.
+    pitch_deg: 45
+    legs:
+      FR: [0, 0.55, -1.65]
+      FL: [0, 0.55, -1.65]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: back_legs_low
+    role: bad
+    description: Handstand pitch with the back legs hanging low.
+    pitch_deg: 70
+    legs:
+      FR: [0, -0.5, -1.05]
+      FL: [0, -0.5, -1.05]
+      RR: [0, -0.65, -1.0]
+      RL: [0, -0.65, -1.0]
+    plant: [FR, FL]
+
+  - name: headstand
+    role: bad
+    description: Handstand pitch with the head resting on the floor.
+    pitch_deg: 70
+    legs:
+      FR: [0, 0.95, -2.7]
+      FL: [0, 0.95, -2.7]
+      RR: [0, 2.3, -1.8]
+      RL: [0, 2.3, -1.8]
+    plant: [FR, FL]
+
+  - name: over_vertical
+    role: bad
+    description: Tipped past vertical and overbalancing, though still slow.
+    pitch_deg: 108
+    legs:
+      FR: [0, -0.6, -1.3]
+      FL: [0, -0.6, -1.3]
+      RR: [0, 2.0, -1.4]
+      RL: [0, 2.0, -1.4]
+    plant: [FR, FL]
+
+  - name: nose_down
+    role: bad
+    description: Front legs collapsed, head on the floor, back legs in the air.
+    pitch_deg: 48
+    legs:
+      FR: [0, 1.3, -2.7]
+      FL: [0, 1.3, -2.7]
+      RR: [0, 1.6, -1.2]
+      RL: [0, 1.6, -1.2]
+    plant: [FR, FL]
+
+  - name: falling_forward
+    role: bad
+    description: Past vertical and toppling forward fast.
+    pitch_deg: 108
+    legs:
+      FR: [0, -0.6, -1.3]
+      FL: [0, -0.6, -1.3]
+      RR: [0, 2.0, -1.4]
+      RL: [0, 2.0, -1.4]
+    plant: [FR, FL]
+    vel: {lin: [2.0, 0, -0.6], ang: [0, 3.0, 0]}
+
+# [a, '>', b]: a must score clearly higher than b
+expect:
+  - [handstand_planted, ">", stand]
+  - [handstand_planted, ">", nose_down]
+  - [handstand_planted, ">", headstand]
+  - [handstand_planted, ">", handstand_shallow]
+  - [handstand_planted, ">", back_legs_low]
+  - [handstand_planted, ">", handstand_hop]
+  - [handstand_planted, ">", over_vertical]
+  - [handstand_planted, ">", handstand_rocking]
+  - [handstand_step_left, ">", handstand_planted]
+  - [handstand_step_left, ">", falling_forward]
+  - [handstand_step_left, ">", handstand_step_backward]
+  - [handstand_step_left, ">", handstand_step_in_place]
+  - [handstand_step_left, ">", handstand_step_reversing]
+  - [handstand_step_left, ">", handstand_rushing]
+  - [handstand_step_right, ">", handstand_planted]
+  - [handstand_step_right, ">", falling_forward]
+  - [handstand_step_right, ">", handstand_step_backward]
+  - [handstand_step_right, ">", handstand_step_in_place]
+  - [handstand_step_right, ">", handstand_step_reversing]
+  - [handstand_step_right, ">", handstand_rushing]
+  - [handstand_step_in_place, ">", handstand_step_reversing]
+  - [handstand_step_in_place, ">", stand]
+  - [handstand_step_in_place, ">", nose_down]
+best: [handstand_step_left, handstand_step_right]
