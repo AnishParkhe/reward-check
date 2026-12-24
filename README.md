@@ -16,7 +16,7 @@ compared with what a policy actually learns.
 ## Results: what a local model wrote, what the check said, what PPO learned
 
 **The local model.** Qwen2.5-Coder-7B (3-bit GGUF, llama.cpp on 2 CPU threads, no cloud API) wrote a
-reward for each stage through `reward-check run`, with up to 3 rounds of being shown its failures,
+reward for each stage through `reward-check run`, in up to 3 attempts (shown its flags after each failed one),
 first with the original prompt and again with a neutral format example (the original example was a
 standing reward with a "stay level" term, which the model copied). No reward passed in either run,
 and seeing the flags did not help: the flag count stayed the same across each stage's 3 attempts,

@@ -107,7 +107,7 @@ def code_scene():
     keep = [ln for ln in code if ln.strip() and not ln.strip().startswith("#")][:14]
     img = Image.new("RGB", (W, H), (28, 30, 38))
     d = ImageDraw.Draw(img)
-    d.text((60, 50), "tip_up reward, written by Qwen2.5-Coder 7B on my CPU", font=f(REG, 30), fill=(170, 176, 190))
+    d.text((60, 50), "tip_up reward, written by Qwen2.5-Coder 7B on a CPU", font=f(REG, 30), fill=(170, 176, 190))
     y = 120
     for ln in keep:
         hot = "level" in ln or "trunk_pitch_penalty =" in ln
@@ -124,7 +124,7 @@ def check_scene(grid):
     g.thumbnail((W - 80, H - CAPTION_H - 60))
     img = Image.new("RGB", (W, H), (255, 255, 255))
     img.paste(g, ((W - g.width) // 2, 30))
-    return still(img, int(5 * FPS), "The check flagged it first.", "Red: wrong poses it ranks too high.")
+    return still(img, int(5 * FPS), "The check flagged it first.", "Today's poses: the last came after training.")
 
 
 def side_by_side(seconds):
