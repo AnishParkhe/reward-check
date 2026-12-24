@@ -137,8 +137,7 @@ def _train(args):
         if getattr(stop, "saved_steps", None):
             print(f"interrupted: progress saved in {args.out} at {stop.saved_steps:,} steps "
                   "(continue with --resume)", file=sys.stderr)
-        elif isinstance(stop, KeyboardInterrupt) and not hasattr(stop, "saved_steps") and \
-                (Path(args.out) / "run.json").exists():
+        elif not hasattr(stop, "saved_steps") and (Path(args.out) / "run.json").exists():
             # interrupted outside the save handler: say what is on disk rather than guess
             steps = json.loads((Path(args.out) / "run.json").read_text()).get("steps", 0)
             print(f"interrupted: {args.out} holds a run saved at {steps:,} steps (continue with --resume)",
