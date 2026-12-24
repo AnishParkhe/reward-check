@@ -67,20 +67,32 @@ def _add_scenery(mujoco, spec):
                      builtin=mujoco.mjtBuiltin.mjBUILTIN_FLAT,
                      rgb1=[0.93, 0.94, 0.96], rgb2=[0.93, 0.94, 0.96], width=64, height=384)
     # a directional light: an even floor reads better and compresses far better than a spotlight
-    light = spec.worldbody.add_light(pos=[0.5, -1, 2], dir=[-0.2, 0.5, -0.9],
-                                     type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL)
-    # follow the robot, so its shadow (and the shadow map's sharp area) stays with it as it moves
+    return spec.worldbody.add_light(pos=[0.5, -1, 2], dir=[-0.2, 0.5, -0.9],
+                                    type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL)
+
+
+def _add_video_scenery(mujoco, spec, light, floor):
+    """For clips of moving policies only (not the pose thumbnails, whose contact spots need a plain
+    floor): a checkered floor so turning and drift show, and a light that follows the robot so its
+    shadow stays sharp and with it."""
     light.mode = mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM
+    spec.add_texture(name="floor_grid", type=mujoco.mjtTexture.mjTEXTURE_2D,
+                     builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER, rgb1=[0.80, 0.81, 0.84],
+                     rgb2=[0.70, 0.72, 0.76], width=300, height=300)
+    material = spec.add_material(name="floor_grid")
+    material.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "floor_grid"
+    material.texrepeat, material.texuniform = [4, 4], True
+    floor.material, floor.rgba = "floor_grid", [1, 1, 1, 1]
 
 
-def load_model(model_dir=None, visuals=True):
+def load_model(model_dir=None, visuals=True, video=False):
     """Go1 plus a floor. Front legs are tinted so renders show which end is which.
 
     visuals=False leaves out the meshes and scenery: same physics, much faster to load.
     """
     path = find_model_dir(model_dir) / "go1.xml"
     try:
-        model = _compile(path, visuals)
+        model = _compile(path, visuals, video)
         # everything the poses and the State rely on; each lookup raises KeyError if absent
         model.key("home"), model.body("trunk"), model.site("head")
         for leg in LEGS:
@@ -94,27 +106,22 @@ def load_model(model_dir=None, visuals=True):
     return model
 
 
-def _compile(path, visuals):
+def _compile(path, visuals, video=False):
     import mujoco
 
+    light = None
     if visuals:
         spec = mujoco.MjSpec.from_file(str(path))
-        _add_scenery(mujoco, spec)
+        light = _add_scenery(mujoco, spec)
     else:
         spec = mujoco.MjSpec.from_string(_collision_only_xml(path))
     floor = spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE,
                                     size=[0, 0, 0.05], rgba=[0.72, 0.74, 0.77, 1])
-    if visuals:   # a checkered floor, so turning and drifting show up in renders
-        spec.add_texture(name="floor_grid", type=mujoco.mjtTexture.mjTEXTURE_2D,
-                         builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER, rgb1=[0.80, 0.81, 0.84],
-                         rgb2=[0.70, 0.72, 0.76], width=300, height=300)
-        material = spec.add_material(name="floor_grid")
-        material.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "floor_grid"
-        material.texrepeat, material.texuniform = [4, 4], True
-        floor.material, floor.rgba = "floor_grid", [1, 1, 1, 1]
+    if visuals and video:
+        _add_video_scenery(mujoco, spec, light, floor)
     model = spec.compile()
-    if visuals:
-        model.vis.quality.shadowsize = 8192   # the default 4096 leaves speckles on the floor
+    if visuals and video:
+        model.vis.quality.shadowsize = 8192   # the default leaves speckles on the checkered floor
     for g in range(model.ngeom):
         if model.geom_group[g] == 2:  # visual meshes
             body = model.body(model.geom_bodyid[g]).name

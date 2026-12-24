@@ -50,6 +50,23 @@ longer runs, more seeds, and a gait term (a foot-swing phase) in the reward. One
 hand-written rewards have no smoothness, motor-effort or yaw terms, so the motions are fast,
 spinning and sliding, not something to run on a real Go1. Everything is in simulation.
 
+To make the five runs yourself (about 2 hours on 2 cores; 3 million steps, 8 simulations and seed 0
+are the defaults), in this order, since the last one starts from the hold run's full files (the
+folders in `trained/` ship only the acting network, which `--init-from` cannot use):
+
+```sh
+reward-check train --stage tip_up examples/tip_up_reward_good.py --out policies/tip_up_hand_written
+reward-check train --stage tip_up examples/llm-local/original_prompt/tip_up/attempt-1.reply.md \
+    --allow-failing --out policies/tip_up_local_qwen7b
+reward-check train --stage hold examples/hold_reward_good.py --out policies/hold_hand_written
+reward-check train --stage walk examples/walk_reward_good.py --out policies/walk_first_try
+reward-check train --stage walk examples/walk_reward_good.py --out policies/walk_warm_start \
+    --init-from policies/hold_hand_written --end-on-leg-contact
+```
+
+Each run's `run.json` records its seed, settings and library versions; results will be close to, not
+identical with, the shipped ones on other machines.
+
 The clips are built by [`scripts/make_compare.py`](scripts/make_compare.py), which also writes MP4
 versions (both commands are in its docstring). Exact numbers vary a little between CPUs, because
 400 steps of contact dynamics amplify tiny floating-point differences; the ranges above are from the
@@ -189,6 +206,18 @@ FLAGS
   WRONG ORDER: stand (3.00) beats handstand_step_in_place (2.72)
   HINT: looks like front and back legs are swapped: exchanging the front and back leg data fixes every ordering
   UNUSED (0 on every pose): step, swing
+```
+
+With `--render` the same command draws the poses with their scores:
+
+![Walk poses scored by a reward with front and back legs swapped](docs/walk_swapped_legs.png)
+
+Front legs are orange and back legs blue. A red border marks a pose ranked too high; amber marks a
+pose it beats or ties with. A grey spot marks a foot on the floor (dark) or near it (faint). The
+image is written by:
+
+```sh
+reward-check score --stage walk examples/walk_reward_swapped_legs.py --render docs/walk_swapped_legs.png
 ```
 
 ## The reward function

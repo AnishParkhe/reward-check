@@ -7,3 +7,4 @@ build/
 dist/
 runs/
 docs/*.mp4
+policies/

@@ -130,6 +130,18 @@ def _reward_source(path):
 
 def _train(args):
     try:
+        return _train_command(args)
+    except KeyboardInterrupt as stop:
+        if getattr(stop, "saved_steps", None):
+            print(f"interrupted: progress saved in {args.out} at {stop.saved_steps:,} steps "
+                  "(continue with --resume)", file=sys.stderr)
+        else:
+            print("interrupted: nothing was saved", file=sys.stderr)
+        return 130
+
+
+def _train_command(args):
+    try:
         from . import train
         import stable_baselines3  # noqa: F401
     except ImportError as e:
@@ -150,13 +162,9 @@ def _train(args):
             print("Fix it, or pass --allow-failing to train anyway.", file=sys.stderr)
             return 1
         print("warning: training a reward that fails the check (--allow-failing)", file=sys.stderr)
-    try:
-        train.train(code, args.stage, args.out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
-                    seed=args.seed, resume=args.resume, overwrite=args.overwrite, check_report=report,
-                    end_on_leg_contact=args.end_on_leg_contact, init_from=args.init_from)
-    except KeyboardInterrupt:
-        print(f"interrupted: progress saved in {args.out} (continue with --resume)", file=sys.stderr)
-        return 130
+    train.train(code, args.stage, args.out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
+                seed=args.seed, resume=args.resume, overwrite=args.overwrite, check_report=report,
+                end_on_leg_contact=args.end_on_leg_contact, init_from=args.init_from)
     print(f"policy saved in {args.out}")
     return 0
 

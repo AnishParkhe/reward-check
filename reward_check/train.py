@@ -43,6 +43,35 @@ INSTALL_HINT = ("training needs PyTorch and the [train] extra: "
                 "pip install -e '.[train]'")
 
 
+class TrainingInterrupted(KeyboardInterrupt):
+    """Ctrl-C during training; saved_steps is the step count of the last save, or None."""
+
+    def __init__(self, saved_steps):
+        super().__init__()
+        self.saved_steps = saved_steps
+
+
+def _stop_workers(venv):
+    """Terminate simulation processes without talking to them: after an interrupt a worker's reply
+    may already have been consumed, and VecEnv.close() would then wait for it forever."""
+    base = venv
+    while base is not None and hasattr(base, "venv"):
+        base = base.venv
+    for proc in getattr(base, "processes", []):
+        proc.terminate()
+    for proc in getattr(base, "processes", []):
+        proc.join(timeout=5)
+    if base is not None and hasattr(base, "closed"):
+        base.closed = True
+
+
+def _replace(path, write):
+    """Write a file through a temporary name, so an interrupt never leaves half a file."""
+    tmp = path.with_name(path.stem + ".partial" + path.suffix)
+    write(tmp)
+    tmp.replace(path)
+
+
 def sha256(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -108,7 +137,7 @@ def make_env_class():
 
         def __init__(self, code, stage, model_dir=None, visuals=False, end_on_leg_contact=False):
             from .model import load_model
-            self.model = load_model(model_dir, visuals=visuals)
+            self.model = load_model(model_dir, visuals=visuals, video=visuals)
             self.data = mujoco.MjData(self.model)
             self.reward_terms = load_reward(code)
             self.stage = stage
@@ -208,10 +237,13 @@ def _export(model, venv, out):
     import torch
     state = {k: v.detach().cpu().clone() for k, v in model.policy.state_dict().items()
              if k.startswith(("mlp_extractor.policy_net.", "action_net."))}
-    torch.save(state, out / "actor.pt")
+    _replace(out / "actor.pt", lambda p: torch.save(state, p))
     rms = venv.obs_rms
-    np.savez(out / "obs_norm.npz", mean=rms.mean, var=rms.var, clip=np.array(venv.clip_obs),
-             epsilon=np.array(venv.epsilon))
+
+    def norm(p):
+        with open(p, "wb") as f:
+            np.savez(f, mean=rms.mean, var=rms.var, clip=np.array(venv.clip_obs), epsilon=np.array(venv.epsilon))
+    _replace(out / "obs_norm.npz", norm)
 
 
 def check_out_dir(out, code, stage, resume, overwrite):
@@ -237,7 +269,24 @@ def check_out_dir(out, code, stage, resume, overwrite):
 
 def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=False, overwrite=False,
           check_report=None, end_on_leg_contact=False, init_from=None, log=print):
-    """PPO from scratch, or continued with resume. Saves every CHECKPOINT_EVERY steps and on Ctrl-C."""
+    """PPO from scratch, or continued with resume. Saves every CHECKPOINT_EVERY steps and on Ctrl-C.
+
+    Ctrl-C raises TrainingInterrupted, whose saved_steps says whether (and how far) progress was saved.
+    """
+    state = {"venv": None, "save": None, "saved": [None]}
+    try:
+        return _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, overwrite,
+                      check_report, end_on_leg_contact, init_from, log)
+    except KeyboardInterrupt:
+        if state["save"] is not None:
+            with contextlib.suppress(Exception):
+                state["save"]()
+        _stop_workers(state["venv"])
+        raise TrainingInterrupted(state["saved"][0]) from None
+
+
+def _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, overwrite, check_report,
+           end_on_leg_contact, init_from, log):
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import BaseCallback
@@ -248,13 +297,30 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
     out = Path(out_dir)
     previous = check_out_dir(out, code, stage, resume, overwrite)
     if previous is not None:
-        end_on_leg_contact = bool(previous.get("end_on_leg_contact", False))
+        recorded = bool(previous.get("end_on_leg_contact", False))
+        if end_on_leg_contact and not recorded:
+            raise ValueError(f"{out} was trained without --end-on-leg-contact; a resumed run keeps its "
+                             "original episode endings")
+        end_on_leg_contact = recorded
+    donor = None
     if init_from is not None:
         if resume:
             raise ValueError("--init-from starts a new run; it cannot be combined with --resume")
+        if Path(init_from).resolve() == out.resolve():
+            raise ValueError("--init-from must be another folder than --out")
         missing = [f for f in ("policy.zip", "vecnormalize.pkl") if not (Path(init_from) / f).exists()]
         if missing:
-            raise ValueError(f"--init-from {init_from}: missing {', '.join(missing)} (a folder made by `train`)")
+            raise ValueError(f"--init-from {init_from}: missing {', '.join(missing)} (only a folder made by "
+                             "`train` has them; the folders in trained/ ship the acting network alone)")
+        # load the donor now, before --overwrite deletes anything, so a bad donor loses nothing
+        from stable_baselines3.common.save_util import load_from_zip_file
+        try:
+            _, params, _ = load_from_zip_file(str(Path(init_from) / "policy.zip"), device="cpu")
+            import pickle
+            with open(Path(init_from) / "vecnormalize.pkl", "rb") as f:
+                donor = (params, pickle.load(f).obs_rms)   # your own run's pickle (see the module docstring)
+        except Exception as e:
+            raise ValueError(f"--init-from {init_from}: cannot load it ({type(e).__name__}: {e})") from None
     load_reward(code)   # a reward that does not even load fails here, before any worker starts
     # each simulation is its own process; more torch threads only contend for the same cores.
     # REWARD_CHECK_TORCH_THREADS=0 keeps PyTorch's default (used by scripts/measure.py as the baseline)
@@ -281,24 +347,25 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
         return make
 
     vec_cls = SubprocVecEnv if n_envs > 1 else DummyVecEnv
-    venv = vec_cls([factory(i) for i in range(n_envs)])
+    venv = state["venv"] = vec_cls([factory(i) for i in range(n_envs)])
     if resume:
-        venv = VecNormalize.load(str(out / "vecnormalize.pkl"), venv)
+        venv = state["venv"] = VecNormalize.load(str(out / "vecnormalize.pkl"), venv)
         venv.training = True
         model = PPO.load(str(out / "policy.zip"), env=venv, device="cpu")
     else:
-        venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
+        venv = state["venv"] = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
         n_steps = max(64, 4096 // n_envs)
         model = PPO("MlpPolicy", venv, n_steps=n_steps, batch_size=_batch_size(n_steps * n_envs),
                     n_epochs=5, learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2,
                     ent_coef=0.0, policy_kwargs={"net_arch": list(NET_ARCH), "log_std_init": -0.5},
                     seed=seed, device="cpu", verbose=0)
-        if init_from is not None:
+        if donor is not None:
             # start from another run's network and observation statistics (e.g. walk from hold)
-            model.set_parameters(str(Path(init_from) / "policy.zip"), exact_match=True, device="cpu")
-            donor = VecNormalize.load(str(Path(init_from) / "vecnormalize.pkl"), DummyVecEnv(
-                [lambda: Env(code, stage, model_dir)]))
-            venv.obs_rms = donor.obs_rms
+            try:
+                model.set_parameters(donor[0], exact_match=True, device="cpu")
+            except Exception as e:
+                raise ValueError(f"--init-from {init_from}: its network does not fit this one ({e})") from None
+            venv.obs_rms = donor[1]
 
     import gymnasium
     import mujoco
@@ -311,13 +378,19 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
                 "stable_baselines3": stable_baselines3.__version__, "gymnasium": gymnasium.__version__,
                 "torch": torch.__version__, "control_hz": int(1 / CONTROL_DT), "episode_steps": EPISODE_STEPS})
     started, base_seconds = time.time(), run["seconds"]
+    saved = state["saved"]
 
     def save():
-        model.save(str(out / "policy.zip"))
-        venv.save(str(out / "vecnormalize.pkl"))
+        if model.num_timesteps == 0:
+            return   # nothing learned yet: keep whatever is there
+        _replace(out / "policy.zip", lambda p: model.save(str(p)))
+        _replace(out / "vecnormalize.pkl", lambda p: venv.save(str(p)))
         _export(model, venv, out)
         run.update(steps=int(model.num_timesteps), seconds=round(base_seconds + time.time() - started, 1))
-        (out / "run.json").write_text(json.dumps(run, indent=1))
+        _replace(out / "run.json", lambda p: p.write_text(json.dumps(run, indent=1)))
+        saved[0] = run["steps"]
+
+    state["save"] = save
 
     class Progress(BaseCallback):
         def __init__(self):
@@ -352,11 +425,6 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
     try:
         model.learn(total_timesteps=steps, callback=Progress(), reset_num_timesteps=not resume,
                     progress_bar=False)
-    except KeyboardInterrupt:
-        save()
-        with contextlib.suppress(Exception):
-            venv.close()
-        raise
     except (EOFError, BrokenPipeError, ConnectionResetError):
         raise RewardError("a simulation stopped: the reward probably raised an error on a state the "
                           "poses never reached. Run with --envs 1 to see the error.") from None

@@ -244,22 +244,90 @@ def test_play_explains_a_folder_that_is_not_a_run(go1, tmp_path, capsys):
     assert "not a folder made by `train`" in capsys.readouterr().err
 
 
-def test_ctrl_c_with_worker_processes_saves_and_exits_cleanly(go1, tmp_path):
-    """Ctrl-C reaches the whole process group, workers included."""
+def _interrupt(go1, out, after_s, envs="4"):
+    """Start a long training run, send Ctrl-C to its whole process group after after_s seconds."""
     import os
     import signal
     import subprocess
     import sys
     import time
-    out = tmp_path / "p"
     proc = subprocess.Popen([sys.executable, "-m", "reward_check", "train", "--stage", "tip_up", GOOD,
-                             "--out", str(out), "--steps", "10000000", "--envs", "2", "--model-dir", str(go1)],
+                             "--out", str(out), "--steps", "10000000", "--envs", envs, "--model-dir", str(go1)],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, text=True)
-    deadline = time.time() + 120
-    while not (out / "history.jsonl").exists() and time.time() < deadline:
-        time.sleep(0.5)
+    time.sleep(after_s)
     os.killpg(proc.pid, signal.SIGINT)
-    _, err = proc.communicate(timeout=120)
-    assert proc.returncode == 130, err
-    assert "progress saved" in err and "Traceback" not in err
-    assert json.loads((out / "run.json").read_text())["steps"] > 0
+    try:
+        _, err = proc.communicate(timeout=60)   # a hang fails here
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        pytest.fail(f"no exit within 60 s of Ctrl-C at {after_s} s")
+    return proc.returncode, err
+
+
+def test_ctrl_c_during_startup_says_nothing_was_saved(go1, tmp_path):
+    rc, err = _interrupt(go1, tmp_path / "p", 2.5)   # after the imports, during the check and set-up
+    assert rc == 130 and "Traceback" not in err
+    assert "nothing was saved" in err or "progress saved" in err   # depends on how far start-up got
+    if "nothing was saved" in err:
+        assert not (tmp_path / "p" / "actor.pt").exists()
+
+
+@pytest.mark.parametrize("after_s", [6, 9, 12])
+def test_ctrl_c_during_training_saves_and_exits(go1, tmp_path, after_s):
+    """At several moments, so some interrupts land in the middle of collecting a step."""
+    out = tmp_path / "p"
+    rc, err = _interrupt(go1, out, after_s)
+    assert rc == 130 and "Traceback" not in err, err
+    if "progress saved" in err:
+        run = json.loads((out / "run.json").read_text())
+        assert run["steps"] > 0 and (out / "actor.pt").exists()
+        assert not list(out.glob("*.partial*"))
+        assert _train(go1, out, "--resume") == 0
+    else:
+        assert "nothing was saved" in err
+
+
+def test_init_from_itself_is_refused_and_destroys_nothing(go1, tmp_path, capsys):
+    out = tmp_path / "p"
+    assert _train(go1, out) == 0
+    before = {f.name: f.read_bytes() for f in out.iterdir()}
+    assert _train(go1, out, "--overwrite", "--init-from", str(out)) == 2
+    assert "another folder" in capsys.readouterr().err
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == before
+
+
+def test_a_broken_init_from_loses_nothing(go1, tmp_path, capsys):
+    out, donor = tmp_path / "p", tmp_path / "donor"
+    assert _train(go1, out) == 0
+    donor.mkdir()
+    (donor / "policy.zip").write_bytes(b"not a zip")
+    (donor / "vecnormalize.pkl").write_bytes(b"nope")
+    before = {f.name: f.read_bytes() for f in out.iterdir()}
+    assert _train(go1, out, "--overwrite", "--init-from", str(donor)) == 2
+    assert "cannot load" in capsys.readouterr().err
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == before
+
+
+def test_init_from_starts_from_the_donor_network(go1, tmp_path):
+    donor, out = tmp_path / "donor", tmp_path / "p"
+    assert _train(go1, donor) == 0
+    assert _train(go1, out, "--init-from", str(donor), steps="64") == 0
+    assert json.loads((out / "run.json").read_text())["init_from"] == "donor"
+
+
+def test_resume_refuses_a_different_episode_ending(go1, tmp_path, capsys):
+    out = tmp_path / "p"
+    assert _train(go1, out) == 0
+    assert _train(go1, out, "--resume", "--end-on-leg-contact") == 2
+    assert "without --end-on-leg-contact" in capsys.readouterr().err
+
+
+def test_thumbnails_keep_the_plain_floor_and_videos_get_the_checkered_one(go1):
+    """The pose thumbnails find contact spots by comparing with a plain floor colour."""
+    import mujoco
+    plain, video = load_model(go1, visuals=True), load_model(go1, visuals=True, video=True)
+    floor = plain.geom("floor").id
+    assert plain.geom_matid[floor] == -1 and plain.ntex == video.ntex - 1
+    assert video.geom_matid[floor] >= 0
+    assert plain.light_mode[0] == mujoco.mjtCamLight.mjCAMLIGHT_FIXED
+    assert video.light_mode[0] == mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM
