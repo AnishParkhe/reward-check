@@ -2,8 +2,10 @@
 
     python scripts/media/make_video.py <out_dir>/demo.mp4 <out_dir>/check_local_tip_up.png <out_dir>/hero_handstand.jpg
 
-Run make_media.py first. <check_grid.png> is any image of the check output (the article used the
-flags of `reward-check score --stage tip_up trained/tip_up_local_qwen7b/reward.py`).
+Needs the [train,render] extras, matplotlib and ffmpeg on PATH; uses the Inter font if installed.
+Run make_media.py first. <check_grid.png> is an image of the check output; the one used is
+committed as docs/check_local_tip_up.png (the flags of
+`reward-check score --stage tip_up trained/tip_up_local_qwen7b/reward.py`, today's poses).
 """
 import json
 import os
@@ -31,7 +33,13 @@ CAPTION_H = 190
 
 
 def f(path, size):
-    return ImageFont.truetype(path, size)
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:          # no Inter: fall back to DejaVu, then Pillow's default
+        try:
+            return ImageFont.truetype("DejaVuSans-Bold.ttf" if path == BOLD else "DejaVuSans.ttf", size)
+        except OSError:
+            return ImageFont.load_default(size)
 
 
 def policy_frames(name, seconds, size, distance=1.8, azimuth=120, elevation=-18, seed=100):
@@ -89,7 +97,7 @@ def title_scene(hero):
     n = int(3.5 * FPS)
     for i in range(n):
         frame = bg.copy()
-        frame = caption(frame, "An LLM wrote the reward.", "Then I trained a robot dog on it.")
+        frame = caption(frame, "I asked a local LLM for a reward.", "Then I trained a robot dog on it.")
         out.append(frame)
     return out
 
@@ -107,7 +115,7 @@ def code_scene():
             d.rectangle((40, y - 6, W - 40, y + 40), fill=(90, 50, 30))
         d.text((60, y), ln[:58], font=f(MONO, 26), fill=(255, 214, 170) if hot else (225, 228, 235))
         y += 50
-    return still(img, int(5 * FPS), "It pays for staying level.", "The opposite of tipping up.")
+    return still(img, int(5 * FPS), "It pays for staying level.", "Copied from my prompt's example.")
 
 
 def check_scene(grid):
@@ -128,9 +136,9 @@ def side_by_side(seconds):
         img = Image.new("RGB", (W, H), (255, 255, 255))
         img.paste(Image.fromarray(fa), (0, 0))
         img.paste(Image.fromarray(fb), (544, 0))
-        tag(img, "passing reward", (24, 24))
-        tag(img, "flagged reward", (568, 24))
-        out.append(caption(img, "Trained anyway. The check was right.", "Left tips up. Right never does."))
+        tag(img, "my reward: passes", (24, 24))
+        tag(img, "LLM reward: flagged", (568, 24))
+        out.append(caption(img, "Trained anyway. Right about this one.", "Left tips up. Right never does."))
     return out
 
 
@@ -168,8 +176,8 @@ def main():
     frames += code_scene()
     frames += check_scene(grid)
     frames += side_by_side(9)
-    frames += single("hold_hand_written", 6, "Hold: 8 seconds, every replay.", "It turns while it holds.")
-    frames += single("walk_warm_start", 6, "Walk: not yet. It found a loophole.", "Its front feet slide in circles.")
+    frames += single("hold_hand_written", 6, "Hold, my reward: 8 s every replay.", "It turns while it holds.")
+    frames += single("walk_warm_start", 6, "Walk, my reward: it found a loophole.", "Its front feet slide in circles.")
     frames += path_scene()
     frames += end_scene()
     hold = [frames[-1]] * FPS                                    # 1 s still ending

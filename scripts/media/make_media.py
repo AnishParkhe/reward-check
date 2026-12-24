@@ -1,6 +1,8 @@
 """Stills for the reward-check article, rendered from the shipped policies (seed 100 episodes).
 
     python scripts/media/make_media.py <out_dir>    # hero, filmstrip, triptych, walk chart, warm-start path
+
+Needs the [train,render] extras and matplotlib; uses the Inter font if installed, else DejaVu Sans.
 """
 import json
 import math
@@ -27,7 +29,13 @@ INK, SUB = (25, 25, 25), (102, 102, 102)
 
 
 def font(size, bold=True):
-    return ImageFont.truetype(FONT if bold else FONT_REG, size)
+    try:
+        return ImageFont.truetype(FONT if bold else FONT_REG, size)
+    except OSError:              # no Inter: fall back to DejaVu, then Pillow's default
+        try:
+            return ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
+        except OSError:
+            return ImageFont.load_default(size)
 
 
 def episode_frames(name, times, size=(960, 720), azimuth=120, distance=1.8, elevation=-18, seed=100):
@@ -117,8 +125,9 @@ def chart():
     from matplotlib import font_manager
     import matplotlib.pyplot as plt
     for f in (FONT, FONT_REG):
-        font_manager.fontManager.addfont(f)
-    plt.rcParams.update({"font.family": "Inter", "font.size": 15, "axes.edgecolor": "#cccccc",
+        if Path(f).exists():
+            font_manager.fontManager.addfont(f)
+    plt.rcParams.update({"font.family": ["Inter", "DejaVu Sans"], "font.size": 15, "axes.edgecolor": "#cccccc",
                          "axes.labelcolor": "#666666", "xtick.color": "#666666", "ytick.color": "#666666"})
     fig, ax = plt.subplots(figsize=(12, 6.75), dpi=150)
     runs = [("walk_first_try", "first try", "#257de0"), ("walk_warm_start", "warm start from hold", "#f47230")]
@@ -131,7 +140,8 @@ def chart():
                     color="#191919", fontsize=14)
     for value, text in ((9.1, "a forward step scores 9.1"), (7.5, "a planted handstand scores 7.5")):
         ax.axhline(value, color="#999999", linewidth=1.2, linestyle=(0, (4, 4)))
-        ax.annotate(text, (0.02, value), xytext=(0, 6), textcoords="offset points", color="#666666", fontsize=13)
+        below = value < 8   # the warm-start curve runs just above 7.5, so that label goes underneath
+        ax.annotate(text, (0.02, value), xytext=(0, -20 if below else 6), textcoords="offset points", color="#666666", fontsize=13)
     ax.set_xlabel("training steps (millions)")
     ax.set_ylabel("reward per step")
     ax.set_xlim(0, 3.55)
@@ -155,9 +165,9 @@ def path():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib import font_manager
-    for fp in Path("/usr/share/fonts/opentype/inter").glob("Inter-*.otf"):
+    for fp in Path("/usr/share/fonts/opentype/inter").glob("Inter-*.otf"):  # absent: DejaVu
         font_manager.fontManager.addfont(str(fp))
-    plt.rcParams.update({"font.family": "Inter", "font.size": 20, "axes.edgecolor": "#c9ccd1",
+    plt.rcParams.update({"font.family": ["Inter", "DejaVu Sans"], "font.size": 20, "axes.edgecolor": "#c9ccd1",
                          "xtick.color": "#6b7079", "ytick.color": "#6b7079", "axes.labelcolor": "#4a4f57"})
     p = trace(REPO / "trained" / "walk_warm_start")
     fig, ax = plt.subplots(figsize=(8, 7.6), dpi=125)
