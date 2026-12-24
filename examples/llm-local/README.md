@@ -34,6 +34,10 @@ whole problem. It was not.
 | hold | 10 / 10 / 10 | 5 / 5 / 5 |
 | walk | error (`any()` called with two arguments) / error (`'bool' object is not iterable`) / 25 | 24 / 24 / 24 |
 
+The saved prompts predate one change: `base_lin_vel` is now measured in the heading frame (forward
+is the way the nose points, seen from above); the model was told it was world-frame with +x forward.
+Every keyframe is at yaw 0, where the two are the same, so the scores and flags are unchanged.
+
 No reward passed. In three of the six runs (original-prompt tip_up, neutral-prompt tip_up and
 neutral-prompt walk) attempts 2 and 3 are byte-identical, so "the repair did not help" partly means
 the model repeated itself. The repair prompts were not saved; `reward-check run` rebuilds them from

@@ -448,3 +448,10 @@ def test_check_warns_when_every_pose_scores_below_zero(stages):
     assert any(f["kind"] == "all_negative" and f["level"] == "yellow" for f in report["flags"])
     fine = check(Path(GOOD).read_text(), stages["tip_up"])
     assert not any(f["kind"] == "all_negative" for f in fine["flags"])
+
+
+@pytest.mark.parametrize("after_s", [0.3, 0.6, 0.85, 1.1, 1.5])
+def test_ctrl_c_while_importing_exits_130_without_a_traceback(go1, tmp_path, after_s):
+    """Ctrl-C can land inside `import mujoco` or `import torch` (Python 3.11 then exited -2 or 1)."""
+    rc, err = _interrupt(go1, tmp_path / "p", after_s)
+    assert rc == 130 and "Traceback" not in err, (rc, err)

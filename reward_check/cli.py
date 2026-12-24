@@ -5,6 +5,7 @@ import datetime
 import json
 import math
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -150,10 +151,37 @@ def _train(args):
         return 130
 
 
+class _SigintDeferred:
+    """Hold Ctrl-C until the block ends, then raise it. A KeyboardInterrupt in the middle of
+    importing an extension module (mujoco, torch) can leave a half-initialised module behind and
+    surface as ImportError: 'initialization failed'."""
+
+    def __enter__(self):
+        self.hit = False
+        try:
+            self.old = signal.signal(signal.SIGINT, self._note)
+        except ValueError:      # not the main thread: nothing to defer
+            self.old = None
+        return self
+
+    def _note(self, *_):
+        self.hit = True
+
+    def __exit__(self, kind, *_):
+        if self.old is not None:
+            signal.signal(signal.SIGINT, self.old)
+        if self.hit and kind is None:
+            raise KeyboardInterrupt
+        return False
+
+
 def _train_command(args):
     try:
-        from . import train
-        import stable_baselines3  # noqa: F401
+        with _SigintDeferred():
+            import mujoco  # noqa: F401
+            import torch  # noqa: F401
+            import stable_baselines3  # noqa: F401
+            from . import train
     except ImportError as e:
         raise RewardError(f"{e.name} is missing: {train_hint()}") from None
     code = _reward_source(args.file)
@@ -188,9 +216,11 @@ def _play(args):
     from .render import prepare_gl
     prepare_gl(render=bool(args.video))
     try:
-        from . import train
-        import torch  # noqa: F401
-        import gymnasium  # noqa: F401
+        with _SigintDeferred():
+            import mujoco  # noqa: F401
+            import torch  # noqa: F401
+            import gymnasium  # noqa: F401
+            from . import train
     except ImportError as e:
         raise RewardError(f"{e.name} is missing: {train_hint()}") from None
     stage, results, _ = train.play(args.out, args.stage, video=args.video, episodes=args.episodes,
@@ -297,6 +327,21 @@ def dispatch(args):
         return _run(args, stage, model)
     code = _reward_source(args.file)
     return _show(args, stage, model, check(code, stage, args.timeout))
+
+
+def entry():
+    """Console script and `python -m`: exit 130 after Ctrl-C. On Python 3.11 a KeyboardInterrupt
+    that passed through an import can make the interpreter re-raise SIGINT at exit (code -2),
+    so leave directly once the output is flushed."""
+    rc = main()
+    if rc == 130:
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+        os._exit(130)
+    return rc
 
 
 def main(argv=None):

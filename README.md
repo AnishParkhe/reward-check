@@ -31,11 +31,11 @@ below are from each folder's `play.json`):
 
 | run | check | what the policy does (5 episodes of 8 s) |
 |---|---|---|
-| tip_up, hand-written reward ([`trained/tip_up_hand_written`](trained/tip_up_hand_written)) | passes | On the front feet alone for 7.1–7.3 of the 8 s. Once up, pitch median 49–54°. Never falls. **Turns 440–517°** (no term in the reward or the poses is about turning) and travels 0.5–0.7 m sideways, ending 0.1–0.7 m from where it started |
+| tip_up, hand-written reward ([`trained/tip_up_hand_written`](trained/tip_up_hand_written)) | passes | Back feet off the floor for 7.1–7.3 of the 8 s, though a front shin also touches down 15–18% of the time: it often rests on its folded front legs. Once up, pitch median 49–54° (lowest 23°; 40° or more for 80–86% of that time). Never falls. **Turns 440–517°** (no term in the reward or the poses is about turning) and travels 0.5–0.7 m sideways, ending 0.1–0.7 m from where it started |
 | tip_up, local model's reward ([`trained/tip_up_local_qwen7b`](trained/tip_up_local_qwen7b), trained with `--allow-failing`) | fails (it ranks standing above tipping up) | Never tips up: pitch stays between −8° and 8°. It still gets its back feet up for 7.5 s, by balancing **level** on its front feet with the back legs tucked (a back shin touches down 3–5% of the time), turning less than 30° and ending 1.4–1.7 m from the start. Its reward pays for exactly that. Before training, the check said it ranks standing above tipping up ([`check_before_first_training.json`](trained/tip_up_local_qwen7b/check_before_first_training.json), 5 red flags); it did not predict this posture, because no pose showed it. After the run a `level_back_legs_tucked` pose was added, and the check now flags this reward for it too (`check.json`) |
-| hold, hand-written reward ([`trained/hold_hand_written`](trained/hold_hand_written)) | passes | Holds the handstand for the full 8 s in every episode, pitch 61–79° (median 69°), never falls. Not still, although this is the only reward with a turning penalty (−0.2 × yaw rate) and a drift penalty: **turns 138–270°**, covers 3.2–3.4 m of floor, 2.2–2.5 m of it sideways, and ends 1.4–2.5 m from the start |
-| walk, hand-written reward, first try ([`trained/walk_first_try`](trained/walk_first_try)) | passes | **Does not walk.** It tips up, then folds over and ends up lying low on its back legs and side: on its front feet alone for only 1.1–1.4 s, with a back thigh on the floor 37% of the time. It turns 126–346° and in 4 of 5 episodes ends within 0.65 m of the start. It earns 4.0–4.4 per step, about half of what the reward gives the stepping poses (8.5 in place, 9.1 forward), so the reward and the check ranked it correctly: training got stuck in a poor solution |
-| walk, warm start ([`trained/walk_warm_start`](trained/walk_warm_start)): started from the hold policy, episodes end if a thigh, shin or hip touches the floor (`--init-from`, `--end-on-leg-contact`) | passes | **Still does not walk; it runs in circles.** It stays in the handstand for all 8 s (pitch 69–77°) with nothing but feet on the floor and never lifts a front foot. Pivoting on its hands it **turns 736–749° (two full circles)** and moves 3.7 m in the direction its nose points, yet ends 4–10 cm from where it started. The walk reward pays for speed in the direction the robot faces, and nothing asks for a straight line, so circling earns that speed without going anywhere. About 8.0 per step: more than a planted handstand (7.5), less than a step (9.1) |
+| hold, hand-written reward ([`trained/hold_hand_written`](trained/hold_hand_written)) | passes | Holds the handstand for the full 8 s in every episode, pitch 61–79° (median 69°), never falls. Not still, although this is the only reward with a turning penalty (−0.2 × angular speed, all axes, yaw included) and a drift penalty: **turns 138–270°**, covers 3.2–3.4 m of floor, 2.2–2.5 m of it sideways, and ends 1.4–2.5 m from the start |
+| walk, hand-written reward, first try ([`trained/walk_first_try`](trained/walk_first_try)) | passes | **Does not walk.** It tips up, then folds over and scrapes around in a circle on its shins and thighs: back feet off the floor for only 1.1–1.4 s, a back thigh on the floor 37% of the time, 4.7–5.3 m of path. It turns 126–346° and ends 0.4–0.65 m from the start in 4 episodes, 2.8 m in the fifth. It earns 4.0–4.4 per step, about half of what the reward gives the stepping poses (8.5 in place, 9.1 forward), so the reward and the check ranked it correctly: training got stuck in a poor solution |
+| walk, warm start ([`trained/walk_warm_start`](trained/walk_warm_start)): started from the hold policy, episodes end if a thigh, shin or hip touches the floor (`--init-from`, `--end-on-leg-contact`) | passes | **Still does not walk; it runs in circles.** It stays in the handstand for all 8 s (pitch 69–77°) with nothing but feet on the floor and never lifts a front foot: sliding both front feet along the floor, it **turns 736–749° (two full circles)** and moves 3.7 m in the direction its nose points, yet ends 4–10 cm from where it started. The walk reward pays for speed in the direction the robot faces, and nothing asks for a straight line, so circling earns that speed without going anywhere. About 8.0 per step: more than a planted handstand (7.5), less than a step (9.1) |
 
 ![hold, walk first try, walk warm start](docs/hold_walk.webp)
 
@@ -49,16 +49,18 @@ results in [`trained/baselines/`](trained/baselines)) scores 391–396 on tip_up
 a handstand, it falls after 1.4–2.7 s.
 
 **What this shows.** For this one reward, the check's red flag was right: it never produced a
-tip-up, and the posture the policy found instead is now a keyframe, so the same mistake is caught
-in the next reward before training. That is one rejected reward, against rewards I wrote by hand
+tip-up, and the posture the policy found instead is now a keyframe, so a reward that pays for that
+posture fails the check before training. That is one rejected reward, against rewards I wrote by hand
 while looking at the same poses, with one seed each: an example, not a measured hit rate. Passing
 the check is necessary, not sufficient: the walk reward passed and does prefer stepping, yet one
 policy got stuck in a poor solution and the other found a way to earn speed without travelling.
-Every policy turned freely, including the one whose reward penalises turning; the poses cannot show
-this, because none of them differs in yaw or speed over time.
+All four policies trained on hand-written rewards turned a lot, including the hold policy, whose reward
+penalises turning. No walk or tip_up pose differs in yaw rate, and a single snapshot cannot show
+turning or circling over time.
 
 **What this does not show.** Walking on the front legs: not achieved here. Untried remedies include
-paying for speed in a fixed world direction (or penalising turning) in the walk reward, longer runs,
+penalising yaw rate (which the policy can observe) in the walk reward, or adding heading to the
+observation and paying for speed along a fixed direction, longer runs,
 more seeds, and a gait term (a foot-swing phase). One seed per run. The hand-written rewards have no
 smoothness or motor-effort terms, so the motions are fast, spinning and sliding, not something to
 run on a real Go1. Everything is in simulation.

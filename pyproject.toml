@@ -25,7 +25,7 @@ train = ["gymnasium>=1.0", "stable-baselines3>=2.4", "imageio[ffmpeg]"]
 test = ["reward-check[render,train]", "pytest"]
 
 [project.scripts]
-reward-check = "reward_check.cli:main"
+reward-check = "reward_check.cli:entry"
 
 [tool.setuptools]
 packages = ["reward_check", "reward_check.keyframes"]

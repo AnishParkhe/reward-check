@@ -22,7 +22,7 @@ summed resident memory of the command's whole process tree.
   slower in an independent re-run (47.6 s for 8, 51.7 s for 12), so it is within noise and costs 1 GB
   more; 8 is the default. On a machine with little memory use `--envs 4`.
 - **Figures below this point** are one-off observations, not produced by `measure.py`: the re-run
-  numbers come from an independent reviewer's run (not saved), the model-server memory from the
+  numbers come from a second run whose output was not saved, the model-server memory from the
   kernel's out-of-memory log and `ps` at the time, and the install sizes from fresh virtual
   environments measured by hand.
 - **Run-to-run spread.** Training wall times varied by up to about 25% between runs on the same
