@@ -50,3 +50,9 @@ def llm_reply():
 @pytest.fixture(scope="session")
 def example_path():
     return lambda name: os.fspath(EXAMPLES / f"{name}.py")
+
+
+@pytest.fixture(scope="session")
+def go1(model):
+    """The folder holding go1.xml (the `model` fixture already checked it exists)."""
+    return str(find_model_dir())

@@ -1,0 +1,160 @@
+{
+ "stage": "tip_up",
+ "rows": [
+  {
+   "pose": "back_feet_up",
+   "role": "good",
+   "description": "Balanced on the front feet with the back feet off the floor.",
+   "total": 4.0,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "tipping_sideways",
+   "role": "bad",
+   "description": "Back feet up but rolled to the right.",
+   "total": 3.7905604897606806,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": -0.2094395102393195,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "lunging",
+   "role": "bad",
+   "description": "Back feet up while diving forward fast.",
+   "total": 3.5,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": -0.5
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "bow",
+   "role": "bad",
+   "description": "Front legs crouched, back feet still on the floor.",
+   "total": 3.0,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 0.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "hop",
+   "role": "bad",
+   "description": "Pitched with all four feet in the air.",
+   "total": 3.0,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 0.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "over_vertical",
+   "role": "bad",
+   "description": "Tipped past vertical and overbalancing, though still slow.",
+   "total": 2.545133223538372,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": -1.4548667764616279,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "weight_forward",
+   "role": "good",
+   "description": "Pitched a little, all four feet still down.",
+   "total": 2.0084124567078354,
+   "terms": {
+    "tip": 1.008412456707835,
+    "back_feet_up": 5.204170427930421e-16,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "stand",
+   "role": "bad",
+   "description": "Ordinary standing on all four legs.",
+   "total": 1.0,
+   "terms": {
+    "tip": 0.0,
+    "back_feet_up": 0.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": 0.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "nose_down",
+   "role": "bad",
+   "description": "Front legs collapsed, head on the floor, back legs in the air.",
+   "total": 1.0,
+   "terms": {
+    "tip": 2.0,
+    "back_feet_up": 1.0,
+    "front_support": 1.0,
+    "past_vertical": 0.0,
+    "head_on_floor": -3.0,
+    "roll": 0.0,
+    "lunge": 0.0
+   },
+   "error": null,
+   "problems": []
+  }
+ ],
+ "flags": [],
+ "passed": true
+}

@@ -1,0 +1,41 @@
+Write a reward function for reinforcement learning on a Unitree Go1 robot dog.
+
+The function receives one snapshot `s` of the simulated robot. The nose points along +x, world z
+is up. The front legs are 'FR' and 'FL', the back legs are 'RR' and 'RL'.
+
+- s.trunk_pitch (float, rad): 0 = level, positive = nose DOWN; 1.571 = nose straight down, larger = tipped past vertical
+- s.trunk_roll (float, rad): 0 = level, positive = right side down
+- s.trunk_height (float, m): height of the trunk centre above the floor (about 0.27 standing)
+- s.head_height (float, m): height of a point at the front of the head above the floor, 0 = on it
+- s.foot_height (dict, m): keys 'FR', 'FL', 'RR', 'RL' (Front/Rear, Right/Left): clearance under each foot, 0 = touching the floor
+- s.foot_contact (dict of bool): same keys; True when foot_height < 0.01
+- s.base_lin_vel ((vx, vy, vz), m/s): trunk velocity in the world frame; +x is forward
+- s.base_ang_vel ((wx, wy, wz), rad/s): trunk angular velocity in the trunk frame; +wy = nose moving down, +wx = right side moving down
+- s.joint_pos (dict, rad): keys '<leg>_hip_joint' (abduction), '<leg>_thigh_joint', '<leg>_calf_joint' (knee)
+- s.joint_vel (dict, rad/s): same keys as joint_pos
+- s.upright (float, -1 to 1): z component of the trunk's up axis; 1 = level, 0 = vertical
+
+Task stage: Tip forward from standing so the weight moves onto the front legs and the back feet leave the floor, without putting the head on the ground.
+
+What is wanted: Tip forward from standing so the weight moves onto the front legs and the back feet leave the floor, without putting the head on the ground.
+
+Rules:
+- Reply with one ```python block containing `def reward(s):` and any small helper functions.
+- Return a dict of named terms, {term_name: float}. The total reward is their sum, so make
+  penalties negative and keep any one term from drowning out the rest.
+- Only `math` may be used (already imported) plus: abs, min, max, sum, len, float, int, bool, range, round, enumerate, zip, any, all, sorted, reversed, dict, list, tuple, set, str, pow.
+- No other imports, no while loops, no classes, no attributes starting with an underscore.
+
+Example of the format, for a different task:
+
+```python
+def reward(s):
+    # Task: "stand still on all four legs"
+    speed = math.sqrt(sum(v * v for v in s.base_lin_vel))
+    return {
+        "level": math.exp(-4.0 * s.trunk_pitch ** 2 - 4.0 * s.trunk_roll ** 2),
+        "height": -abs(s.trunk_height - 0.27),
+        "feet_down": 0.25 * sum(s.foot_contact.values()),
+        "still": -0.5 * speed,
+    }
+```

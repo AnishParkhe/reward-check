@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reward-check"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check LLM-written reward functions on hand-posed Unitree Go1 keyframes before training."
 readme = "README.md"
 license = "MIT"
@@ -20,6 +20,8 @@ dependencies = [
 
 [project.optional-dependencies]
 render = ["pillow>=10.1", "pyopengl", "glfw"]
+# PPO training in MuJoCo (CPU is enough to start; install PyTorch for your platform first)
+train = ["gymnasium>=1.0", "stable-baselines3>=2.4", "imageio[ffmpeg]"]
 test = ["reward-check[render]", "pytest"]
 
 [project.scripts]

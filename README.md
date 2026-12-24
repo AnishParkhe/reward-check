@@ -1,6 +1,7 @@
 # reward-check
 
-Score an LLM-written reward function on hand-posed Unitree Go1 keyframes before any RL training.
+Check an LLM-written reward function on hand-posed Unitree Go1 keyframes, then train it in MuJoCo with PPO
+and see whether the check was right.
 
 The idea comes from a task in three stages: a simulated Go1 tips up onto its front legs, holds a
 handstand, then walks on its front legs, each stage with its own reward function written by an LLM.
@@ -8,10 +9,33 @@ A wrong reward (a flipped sign, front and back legs mixed up, one term drowning 
 shows up only after a training run. reward-check puts the robot into a few right and wrong poses,
 scores each with the reward, and checks that the poses rank the way a person would rank them.
 
-**No training happens in this repo.** A reward that passes has to be ported by hand into a training
-environment (for example MuJoCo Playground's Go1 environment), with its `s.` fields mapped to that
-simulator's state. Passing does not show that a reward will train well; failing shows that it ranks
-some poses wrongly.
+The check is fast (a second or two), and `reward-check train` then trains the Go1 in MuJoCo with PPO
+on a reward that passed, so the prediction can be tested against what a policy really learns.
+
+## Result: a local model's reward, checked and then trained
+
+A local model, Qwen2.5-Coder-7B (3-bit GGUF, llama.cpp on 2 CPU threads, no cloud API), wrote a
+reward for each stage through `reward-check run`, with up to 3 rounds of being shown its failures.
+None passed (details and the replies, verbatim, in [`examples/llm-local/`](examples/llm-local)).
+Its `tip_up` reward kept a "stay level" term and penalised pitching forward, so the check said plain
+standing outranks tipping up.
+
+Two PPO runs on `tip_up`, same settings, 3 million steps each (about 25 minutes on 2 CPU cores):
+
+![Left: hand-written reward, the robot tips onto its front legs. Right: the local model's reward, it stays level](docs/tip_up_compare.webp)
+
+| reward | check | what the policy does (5 test episodes of 8 s, no exploration noise) |
+|---|---|---|
+| hand-written, [`examples/tip_up_reward_good.py`](examples/tip_up_reward_good.py) | passes | kicks onto its front feet in about 0.12 s, then holds 40–62° nose-down on the front feet for about 7.3 s; never falls, head never on the floor |
+| local Qwen2.5-Coder-7B, [`trained/tip_up_local_qwen7b/reward.py`](trained/tip_up_local_qwen7b/reward.py) | fails (5 red flags) | never tips: at most 3.5° of pitch. It balances level on its front feet with the back legs tucked under it (a back shin touches down 14% of the time), which its reward pays for |
+
+The check's prediction held: the reward it rejected never produced a tip-up. Both policies are in
+[`trained/`](trained) with their training logs; `reward-check play --stage tip_up trained/<name>`
+replays one (`--video out.mp4` films it). The [MP4](docs/tip_up_compare.mp4) has the same clip.
+
+What this does not show: only `tip_up` was trained (hold and walk would need far more steps than 2
+CPU cores give in a session), and the hand-written reward has no smoothness or motor-effort terms, so
+its 0.12 s kick is faster than a real Go1 should move. One run per reward, one seed.
 
 ![Walk poses scored by a reward with front and back legs swapped](docs/walk_swapped_legs.png)
 
@@ -35,6 +59,9 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[render]'      # drop [render] if thumbnails are not needed
 reward-check fetch-model        # downloads the Go1 model into ~/.cache/reward-check
 ```
+
+For training, also install PyTorch for your platform (CPU is enough:
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`), then `pip install -e '.[train,render]'`.
 
 If the `reward-check` script is not on PATH, `python3 -m reward_check` does the same. The model is
 found through `--model-dir`, then `$REWARD_CHECK_GO1`, then the cache directory.
@@ -62,12 +89,26 @@ reward-check score --stage walk examples/walk_reward_good.py --render grid.png -
 
 # 3. Ask a local model, score what it writes, and send the flags back up to 3 times
 reward-check run --stage walk --ollama qwen2.5-coder:7b --rounds 3 "walk on the front legs"
+
+# 4. Train on a reward that passed (PPO in MuJoCo), then watch it
+reward-check train --stage tip_up examples/tip_up_reward_good.py --out policies/tip_up --steps 3000000 --envs 4
+reward-check play --stage tip_up policies/tip_up --video tip_up.mp4
 ```
+
+`train` runs the check first and refuses a reward that fails it (`--allow-failing` trains anyway,
+which is how the right-hand policy above was made). It writes `policy.zip` (resume with `--resume`),
+`actor.pt` (the network alone, enough for `play`), `vecnormalize.pkl`, `check.json` and
+`history.jsonl` (return and episode length per update). An episode is 8 s at 50 Hz from the stage's
+start pose (`tip_up`: standing; `hold` and `walk`: a handstand keyframe) and ends early if the trunk
+touches the floor. The policy sets the 12 joint targets around that pose. Inside training the reward
+runs in the same process, millions of times, so it is loaded only after passing the sandboxed check,
+with the same restricted Python; per-term values are clipped to ±50 and NaN counts as 0.
 
 `run` also accepts `--openai-url URL --model NAME` for any OpenAI-compatible
 `/v1/chat/completions` server, sending `OPENAI_API_KEY` if it is set. `--ollama-url` changes the
-Ollama address (default `http://localhost:11434`). No paid API is needed. Both clients are tested
-against a local mock server, not a real model.
+Ollama address (default `http://localhost:11434`). No paid API is needed. The OpenAI-compatible
+client has been run against a real local model (llama.cpp, see `scripts/serve_local_llm.py`); the
+Ollama client only against a local mock server.
 
 Each attempt is saved in `runs/<time>-<stage>/attempt-<k>/`. With `--rounds` above 1 the model is
 shown the failed flags, which include pose names and scores, so it can fit its reward to these poses.
@@ -177,8 +218,7 @@ still above them.
 
 Each pose is a single snapshot chosen by hand. Step poses carry joint velocities: the lifted foot
 swings while the planted leg moves so that its foot does not slide. Handstands are placed with the
-centre of mass over the front feet, but nothing here simulates whether the robot can get into or hold
-any of them.
+centre of mass over the front feet; whether the robot can get into or hold them is what `train` tests.
 
 ## Keyframes
 
@@ -236,5 +276,9 @@ Rendering uses EGL on headless Linux; the render tests are skipped where it is u
 - Unitree Go1 model from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie),
   BSD-3-Clause, Unitree Robotics. Fetched at a pinned commit, not vendored. The images in `docs/`
   are renders of it.
+- Training uses [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) (MIT) and
+  [Gymnasium](https://github.com/Farama-Foundation/Gymnasium) (MIT). The local model,
+  [Qwen2.5-Coder-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct), is Apache-2.0
+  and is not included here.
 - The idea of having an LLM write reward code and then checking it comes from Eureka:
   <https://arxiv.org/abs/2310.12931>.

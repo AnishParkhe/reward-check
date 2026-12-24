@@ -62,23 +62,44 @@ def make_state(model, qpos, qvel=None):
     if qvel is not None:
         data.qvel[:] = qvel
     mujoco.mj_forward(model, data)
+    return state_from_data(model, data)
 
-    r = data.body("trunk").xmat.reshape(3, 3)
+
+class _Index:
+    """Names resolved once per model, so training can build a State every step cheaply."""
+
+    def __init__(self, model):
+        self.trunk = model.body("trunk").id
+        self.head = model.site("head").id
+        self.feet = {leg: model.site(leg).id for leg in LEGS}
+        joints = [model.joint(j) for j in range(model.njnt) if model.joint(j).name.endswith("_joint")]
+        self.joints = [(j.name, int(j.qposadr[0]), int(j.dofadr[0])) for j in joints]
+
+
+_INDEX = {}
+
+
+def state_from_data(model, data):
+    """The State of an MjData whose kinematics are current (after mj_forward or mj_step)."""
+    ix = _INDEX.get(id(model))
+    if ix is None or ix[0] is not model:
+        ix = _INDEX[id(model)] = (model, _Index(model))
+    ix = ix[1]
+    r = data.xmat[ix.trunk].reshape(3, 3)
     side = math.copysign(1.0, r[2, 2])  # negative once tipped past vertical
     level = math.hypot(r[2, 1], r[2, 2])
-    heights = {leg: max(0.0, float(data.site(leg).xpos[2]) - FOOT_RADIUS) for leg in LEGS}
-    joints = [model.joint(j) for j in range(model.njnt) if model.joint(j).name]
-    joints = [j for j in joints if j.name.endswith("_joint")]
+    heights = {leg: max(0.0, float(data.site_xpos[i][2]) - FOOT_RADIUS) for leg, i in ix.feet.items()}
+    qpos, qvel = data.qpos, data.qvel
     return State(
         trunk_pitch=math.atan2(-r[2, 0], side * level),
         trunk_roll=math.atan2(side * r[2, 1], side * r[2, 2]) if level > 1e-6 else 0.0,
-        trunk_height=float(data.body("trunk").xpos[2]),
-        head_height=max(0.0, float(data.site("head").xpos[2])),
+        trunk_height=float(data.xpos[ix.trunk][2]),
+        head_height=max(0.0, float(data.site_xpos[ix.head][2])),
         foot_height=heights,
         foot_contact={leg: h < CONTACT_HEIGHT for leg, h in heights.items()},
-        base_lin_vel=tuple(float(v) for v in data.qvel[0:3]),
-        base_ang_vel=tuple(float(v) for v in data.qvel[3:6]),
-        joint_pos={j.name: float(data.qpos[j.qposadr[0]]) for j in joints},
-        joint_vel={j.name: float(data.qvel[j.dofadr[0]]) for j in joints},
+        base_lin_vel=(float(qvel[0]), float(qvel[1]), float(qvel[2])),
+        base_ang_vel=(float(qvel[3]), float(qvel[4]), float(qvel[5])),
+        joint_pos={name: float(qpos[a]) for name, a, _ in ix.joints},
+        joint_vel={name: float(qvel[d]) for name, _, d in ix.joints},
         upright=float(r[2, 2]),
     )

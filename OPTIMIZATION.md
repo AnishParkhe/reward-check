@@ -72,3 +72,18 @@ After: mujoco-core-4.2.0, numpy-2.5.5, pyyaml-6.0.5. Versions are whatever pip r
 "Tracked files" is the size of the repository's files; the current figure includes every pose, test
 and feature added since the baseline. Running the tool also writes `__pycache__` in the checkout
 and a few tens of kilobytes of cached states under `~/.cache/reward-check`.
+
+## Training and the local model (0.3.0, 2026-12-24)
+
+Measured on the same kind of machine as above (2 CPU cores, no GPU), with `tools`-style child-process
+timing (wall and CPU time, peak memory).
+
+| step | metric | before | after | what changed |
+|---|---|---|---|---|
+| speed | environment steps per second, one simulation, random actions | 1,765 | 4,870 | `state_from_data` builds the reward's `State` from the simulation's own data, with joint and site indices looked up once, instead of copying qpos/qvel into a new `MjData` and calling `mj_forward` every step (2.8x) |
+| efficiency | wall time for 100,000 PPO training steps | 64.5 s (2 simulations) | 49.3 s (4 simulations) | 4 simulations in subprocesses keep both cores busy while PPO updates; CPU time also fell from 41.7 s to 27.9 s |
+| resources | peak memory of the local model server (Qwen2.5-Coder-7B) | 6,257 MB, killed by the 8 GB machine's limit (4-bit file, weight repacking on) | 5,287 MB (3-bit file, repacking off, smaller batches, flash attention) | `scripts/serve_local_llm.py` turns off llama.cpp's weight repacking, which kept a second copy of the weights on this AMX CPU |
+| size | one trained policy on disk | 1,131,862 B (`policy.zip`) | 374,038 B (`actor.pt`) | `train` also saves the network alone; `play` uses it when `policy.zip` (which includes the optimiser state, needed only to resume) is absent. `trained/` ships only `actor.pt` |
+
+Replaying both shipped policies from `actor.pt` gives the same episodes as from `policy.zip`
+(checked on 5 episodes each).

@@ -1,0 +1,8 @@
+WRONG ORDER: weight_forward (2.15) beats back_feet_up (0.70)
+WRONG ORDER: stand (1.75) beats back_feet_up (0.70)
+WRONG ORDER: bow (2.45) beats back_feet_up (0.70)
+WRONG ORDER: tipping_sideways (0.70) ties with back_feet_up (0.70), within the 0.038 margin
+WRONG ORDER: lunging (0.70) ties with back_feet_up (0.70), within the 0.038 margin
+WRONG ORDER: over_vertical (1.88) beats back_feet_up (0.70)
+WRONG ORDER: nose_down (0.84) beats back_feet_up (0.70)
+UNUSED (0 on every pose): head_penalize

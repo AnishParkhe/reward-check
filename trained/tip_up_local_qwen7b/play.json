@@ -1,0 +1,47 @@
+[
+ {
+  "return": 1189.56,
+  "steps": 400,
+  "fell": false,
+  "max_pitch_deg": 2.2,
+  "final_pitch_deg": -0.8,
+  "seconds_on_front_feet_only": 7.98,
+  "forward_m": 0.292
+ },
+ {
+  "return": 1188.97,
+  "steps": 400,
+  "fell": false,
+  "max_pitch_deg": 2.7,
+  "final_pitch_deg": -0.0,
+  "seconds_on_front_feet_only": 7.98,
+  "forward_m": 0.163
+ },
+ {
+  "return": 1188.01,
+  "steps": 400,
+  "fell": false,
+  "max_pitch_deg": 3.5,
+  "final_pitch_deg": -0.9,
+  "seconds_on_front_feet_only": 7.98,
+  "forward_m": 0.071
+ },
+ {
+  "return": 1189.3,
+  "steps": 400,
+  "fell": false,
+  "max_pitch_deg": 1.4,
+  "final_pitch_deg": -3.6,
+  "seconds_on_front_feet_only": 7.98,
+  "forward_m": 0.201
+ },
+ {
+  "return": 1188.92,
+  "steps": 400,
+  "fell": false,
+  "max_pitch_deg": 1.7,
+  "final_pitch_deg": -2.2,
+  "seconds_on_front_feet_only": 7.98,
+  "forward_m": 0.092
+ }
+]

@@ -1,0 +1,203 @@
+{
+ "stage": "tip_up",
+ "rows": [
+  {
+   "pose": "stand",
+   "role": "bad",
+   "description": "Ordinary standing on all four legs.",
+   "total": 1.982194153516697,
+   "terms": {
+    "level": 1.0,
+    "height": -0.017805846483302967,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 0.0,
+    "trunk_pitch_penalty": 0.0,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "weight_forward",
+   "role": "good",
+   "description": "Pitched a little, all four feet still down.",
+   "total": 1.5781557806264148,
+   "terms": {
+    "level": 0.8138970657926893,
+    "height": -0.008848482407011637,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 0.0,
+    "trunk_pitch_penalty": -0.22689280275926288,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "back_feet_up",
+   "role": "good",
+   "description": "Balanced on the front feet with the back feet off the floor.",
+   "total": 1.346159142463323,
+   "terms": {
+    "level": 0.1423378977214897,
+    "height": -0.09804705446043493,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -0.6981317007977318,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "lunging",
+   "role": "bad",
+   "description": "Back feet up while diving forward fast.",
+   "total": 1.346159142463323,
+   "terms": {
+    "level": 0.1423378977214897,
+    "height": -0.09804705446043493,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -0.6981317007977318,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "tipping_sideways",
+   "role": "bad",
+   "description": "Back feet up but rolled to the right.",
+   "total": 1.3303169143491935,
+   "terms": {
+    "level": 0.11943164012789285,
+    "height": -0.09098302498096766,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -0.6981317007977317,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "nose_down",
+   "role": "bad",
+   "description": "Front legs collapsed, head on the floor, back legs in the air.",
+   "total": 1.181206965700472,
+   "terms": {
+    "level": 0.06036449724877926,
+    "height": -0.04139949059102899,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -0.8377580409572782,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "bow",
+   "role": "bad",
+   "description": "Front legs crouched, back feet still on the floor.",
+   "total": 0.9519038956591961,
+   "terms": {
+    "level": 0.4388114297821173,
+    "height": -0.033121928604395556,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 0.0,
+    "trunk_pitch_penalty": -0.4537856055185257,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "hop",
+   "role": "bad",
+   "description": "Pitched with all four feet in the air.",
+   "total": 0.26615914246332295,
+   "terms": {
+    "level": 0.1423378977214897,
+    "height": -0.17804705446043495,
+    "front_feet_contact": 0.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -0.6981317007977318,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  },
+  {
+   "pose": "over_vertical",
+   "role": "bad",
+   "description": "Tipped past vertical and overbalancing, though still slow.",
+   "total": -0.08988291497814237,
+   "terms": {
+    "level": 6.725224537387609e-07,
+    "height": -0.20492799534672024,
+    "front_feet_contact": 1.0,
+    "back_feet_contact": 1.0,
+    "trunk_pitch_penalty": -1.8849555921538759,
+    "head_height_penalty": 0.0
+   },
+   "error": null,
+   "problems": []
+  }
+ ],
+ "flags": [
+  {
+   "level": "red",
+   "kind": "order",
+   "message": "WRONG ORDER: weight_forward (1.58) beats back_feet_up (1.35)",
+   "poses": [
+    "weight_forward",
+    "back_feet_up"
+   ]
+  },
+  {
+   "level": "red",
+   "kind": "order",
+   "message": "WRONG ORDER: stand (1.98) beats weight_forward (1.58)",
+   "poses": [
+    "stand",
+    "weight_forward"
+   ]
+  },
+  {
+   "level": "red",
+   "kind": "order",
+   "message": "WRONG ORDER: stand (1.98) beats back_feet_up (1.35)",
+   "poses": [
+    "stand",
+    "back_feet_up"
+   ]
+  },
+  {
+   "level": "red",
+   "kind": "tie",
+   "message": "WRONG ORDER: tipping_sideways (1.33) ties with back_feet_up (1.35), within the 0.021 margin",
+   "poses": [
+    "tipping_sideways",
+    "back_feet_up"
+   ]
+  },
+  {
+   "level": "red",
+   "kind": "tie",
+   "message": "WRONG ORDER: lunging (1.35) ties with back_feet_up (1.35), within the 0.021 margin",
+   "poses": [
+    "lunging",
+    "back_feet_up"
+   ]
+  },
+  {
+   "level": "yellow",
+   "kind": "unused",
+   "message": "UNUSED (0 on every pose): head_height_penalty",
+   "poses": []
+  }
+ ],
+ "passed": false
+}

@@ -74,7 +74,65 @@ def build_parser():
     command("poses", "list a stage's keyframes").add_argument("--render", metavar="IMAGE",
                                                              type=_image)
     commands.add_parser("fetch-model", help="download the Go1 model from MuJoCo Menagerie")
+    tr = commands.add_parser("train", help="train the Go1 in MuJoCo with PPO on a reward that passed")
+    tr.add_argument("--stage", choices=keyframes.STAGES, required=True)
+    tr.add_argument("file", help="the reward file or saved LLM reply")
+    tr.add_argument("--out", required=True, help="folder for the policy and its training log")
+    tr.add_argument("--steps", type=int, default=2_000_000)
+    tr.add_argument("--envs", type=int, default=2, help="parallel simulations (one per CPU core)")
+    tr.add_argument("--resume", action="store_true", help="continue training the policy in --out")
+    tr.add_argument("--allow-failing", action="store_true",
+                    help="train even if the reward fails the check (the result says so)")
+    tr.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
+    pl = commands.add_parser("play", help="run a trained policy and record a video")
+    pl.add_argument("--stage", choices=keyframes.STAGES, required=True)
+    pl.add_argument("out", help="the --out folder of `train`")
+    pl.add_argument("--video", metavar="MP4")
+    pl.add_argument("--episodes", type=int, default=5)
+    pl.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
     return parser
+
+
+def _reward_source(path):
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        ast.parse(text)
+        return text  # a plain Python file
+    except (SyntaxError, ValueError, RecursionError):
+        return extract_code(text)  # a whole LLM reply
+
+
+def _train(args):
+    from . import train
+    code = _reward_source(args.file)
+    stage, _ = keyframes.load(args.stage, args.model_dir)
+    report = check(code, stage)
+    if not report["passed"] and not args.allow_failing:
+        print("This reward fails the check, so training would optimise the wrong thing:", file=sys.stderr)
+        for f in report["flags"]:
+            if f["level"] == "red":
+                print("  " + f["message"], file=sys.stderr)
+        print("Fix it, or pass --allow-failing to train anyway.", file=sys.stderr)
+        return 1
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "check.json").write_text(json.dumps(report, indent=1))
+    train.train(code, args.stage, out, args.steps, n_envs=args.envs, model_dir=args.model_dir,
+                resume=args.resume)
+    print(f"policy saved in {out}")
+    return 0
+
+
+def _play(args):
+    from .render import prepare_gl
+    prepare_gl(render=bool(args.video))
+    from . import train
+    results = train.play(args.out, args.stage, video=args.video, episodes=args.episodes,
+                         model_dir=args.model_dir)
+    for i, r in enumerate(results, 1):
+        print(f"episode {i}: " + ", ".join(f"{k} {v}" for k, v in r.items()))
+    Path(args.out, "play.json").write_text(json.dumps(results, indent=1))
+    return 0
 
 
 def _render(model, stage, report, path):
@@ -136,6 +194,10 @@ def _run(args, stage, model):
 
 
 def dispatch(args):
+    if args.command == "train":
+        return _train(args)
+    if args.command == "play":
+        return _play(args)
     if args.command == "fetch-model":
         from .model import fetch_model
         print(f"model ready in {fetch_model()}")
@@ -160,12 +222,7 @@ def dispatch(args):
         return 0
     if args.command == "run":
         return _run(args, stage, model)
-    text = Path(args.file).read_text(encoding="utf-8")
-    try:
-        ast.parse(text)
-        code = text  # a plain Python file
-    except (SyntaxError, ValueError, RecursionError):
-        code = extract_code(text)  # a whole LLM reply
+    code = _reward_source(args.file)
     return _show(args, stage, model, check(code, stage, args.timeout))
 
 
