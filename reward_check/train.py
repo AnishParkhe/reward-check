@@ -38,10 +38,6 @@ OBS_SIZE = 46
 CHECKPOINT_EVERY = 100_000  # steps between saves during training
 TRAIN_FILES = ("run.json", "reward.py", "check.json", "history.jsonl", "actor.pt", "obs_norm.npz",
                "policy.zip", "vecnormalize.pkl")
-INSTALL_HINT = ("training needs PyTorch and the [train] extra: "
-                "pip install torch --index-url https://download.pytorch.org/whl/cpu && "
-                "pip install -e '.[train]'")
-
 
 class TrainingInterrupted(KeyboardInterrupt):
     """Ctrl-C during training; saved_steps is the step count of the last save, or None."""
@@ -278,10 +274,15 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
         return _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, overwrite,
                       check_report, end_on_leg_contact, init_from, log)
     except KeyboardInterrupt:
-        if state["save"] is not None:
-            with contextlib.suppress(Exception):
-                state["save"]()
-        _stop_workers(state["venv"])
+        import signal
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)   # a second Ctrl-C must not cut the save short
+        try:
+            if state["save"] is not None:
+                with contextlib.suppress(Exception):
+                    state["save"]()
+            _stop_workers(state["venv"])
+        finally:
+            signal.signal(signal.SIGINT, previous)
         raise TrainingInterrupted(state["saved"][0]) from None
 
 

@@ -331,3 +331,27 @@ def test_thumbnails_keep_the_plain_floor_and_videos_get_the_checkered_one(go1):
     assert video.geom_matid[floor] >= 0
     assert plain.light_mode[0] == mujoco.mjtCamLight.mjCAMLIGHT_FIXED
     assert video.light_mode[0] == mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM
+
+
+def test_a_double_ctrl_c_still_reports_the_save(go1, tmp_path):
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+    out = tmp_path / "p"
+    proc = subprocess.Popen([sys.executable, "-m", "reward_check", "train", "--stage", "tip_up", GOOD,
+                             "--out", str(out), "--steps", "10000000", "--envs", "4", "--model-dir", str(go1)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, text=True)
+    time.sleep(9)
+    os.killpg(proc.pid, signal.SIGINT)
+    time.sleep(0.025)
+    os.killpg(proc.pid, signal.SIGINT)
+    try:
+        _, err = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        pytest.fail("no exit within 60 s")
+    assert "nothing was saved" not in err or not (out / "run.json").exists(), err
+    if (out / "run.json").exists():
+        assert "saved" in err and str(json.loads((out / "run.json").read_text())["steps"]) in err.replace(",", "")
