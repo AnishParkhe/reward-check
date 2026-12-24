@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import os
+import signal
 import time
 import types
 from pathlib import Path
@@ -274,7 +275,6 @@ def train(code, stage, out_dir, steps, n_envs=8, model_dir=None, seed=0, resume=
         return _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, overwrite,
                       check_report, end_on_leg_contact, init_from, log)
     except KeyboardInterrupt:
-        import signal
         previous = signal.signal(signal.SIGINT, signal.SIG_IGN)   # a second Ctrl-C must not cut the save short
         try:
             if state["save"] is not None:
@@ -340,7 +340,6 @@ def _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, 
     def factory(i):
         def make():
             if n_envs > 1:   # a worker process: Ctrl-C is handled once, by the trainer
-                import signal
                 signal.signal(signal.SIGINT, signal.SIG_IGN)
             env = Env(code, stage, model_dir, end_on_leg_contact=end_on_leg_contact)
             env.reset(seed=seed * 1000 + i)
@@ -348,7 +347,16 @@ def _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, 
         return make
 
     vec_cls = SubprocVecEnv if n_envs > 1 else DummyVecEnv
-    venv = state["venv"] = vec_cls([factory(i) for i in range(n_envs)])
+    # Hold Ctrl-C while the worker processes start (they and the forkserver inherit the block, so an
+    # interrupt cannot land half-way through their imports); a pending one is raised right after.
+    blocking = n_envs > 1 and hasattr(signal, "pthread_sigmask")
+    if blocking:
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    try:
+        venv = state["venv"] = vec_cls([factory(i) for i in range(n_envs)])
+    finally:
+        if blocking:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
     if resume:
         venv = state["venv"] = VecNormalize.load(str(out / "vecnormalize.pkl"), venv)
         venv.training = True

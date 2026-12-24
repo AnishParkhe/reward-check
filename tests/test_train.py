@@ -355,3 +355,42 @@ def test_a_double_ctrl_c_still_reports_the_save(go1, tmp_path):
     assert "nothing was saved" not in err or not (out / "run.json").exists(), err
     if (out / "run.json").exists():
         assert "saved" in err and str(json.loads((out / "run.json").read_text())["steps"]) in err.replace(",", "")
+
+
+def _children(pid):
+    import os
+    kids = []
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                with open(f"/proc/{entry}/stat") as f:
+                    if int(f.read().rsplit(")", 1)[1].split()[1]) == pid:
+                        kids.append(int(entry))
+            except (OSError, ValueError, IndexError):
+                pass
+    return kids
+
+
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="reads /proc")
+@pytest.mark.parametrize("delay", [0.0, 0.3])
+def test_ctrl_c_while_the_workers_start_is_quiet(go1, tmp_path, delay):
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+    proc = subprocess.Popen([sys.executable, "-m", "reward_check", "train", "--stage", "tip_up", GOOD,
+                             "--out", str(tmp_path / "p"), "--steps", "10000000", "--envs", "8",
+                             "--model-dir", str(go1)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, text=True)
+    deadline = time.time() + 60
+    while not _children(proc.pid) and time.time() < deadline:   # the first worker or forkserver exists
+        time.sleep(0.01)
+    time.sleep(delay)
+    os.killpg(proc.pid, signal.SIGINT)
+    try:
+        _, err = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        pytest.fail("no exit within 60 s")
+    assert proc.returncode == 130 and "Traceback" not in err, err

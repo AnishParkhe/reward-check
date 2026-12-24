@@ -132,6 +132,8 @@ def _train(args):
     try:
         return _train_command(args)
     except KeyboardInterrupt as stop:
+        import signal
+        signal.signal(signal.SIGINT, signal.SIG_IGN)   # a repeat press must not interrupt the shutdown
         if getattr(stop, "saved_steps", None):
             print(f"interrupted: progress saved in {args.out} at {stop.saved_steps:,} steps "
                   "(continue with --resume)", file=sys.stderr)
