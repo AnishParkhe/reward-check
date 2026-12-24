@@ -258,9 +258,11 @@ def _interrupt(go1, out, after_s, envs="4"):
     os.killpg(proc.pid, signal.SIGINT)
     try:
         _, err = proc.communicate(timeout=60)   # a hang fails here
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:   # say which processes were still there, to tell a hung main
+        tree = subprocess.run(["ps", "-o", "pid,ppid,stat,wchan:20,cmd", "-g", str(proc.pid)],
+                              capture_output=True, text=True).stdout   # process from a leftover child
         os.killpg(proc.pid, signal.SIGKILL)
-        pytest.fail(f"no exit within 60 s of Ctrl-C at {after_s} s")
+        pytest.fail(f"no exit within 60 s of Ctrl-C at {after_s} s; processes left:\n{tree}")
     return proc.returncode, err
 
 
