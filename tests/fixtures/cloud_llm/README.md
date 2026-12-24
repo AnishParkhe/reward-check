@@ -11,7 +11,7 @@ velocities) both passed every ordering, but Sonnet's `step` term and Haiku's `sw
 every pose, so those terms were never checked:
 
 ```sh
-python3 -m reward_check score --keyframes tests/fixtures/walk_static.yaml examples/llm/walk_reward_haiku.reply.md
+python3 -m reward_check score --keyframes tests/fixtures/walk_static.yaml tests/fixtures/cloud_llm/walk_reward_haiku.reply.md
 ```
 
 **With the current walk keyframes both fail.** Not every failure is equally clear-cut:

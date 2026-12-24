@@ -93,7 +93,8 @@ def build_parser():
     tr.add_argument("--stage", choices=keyframes.STAGES, required=True)
     tr.add_argument("file", help="the reward file or saved LLM reply")
     tr.add_argument("--out", required=True, help="folder for the policy and its training log")
-    tr.add_argument("--steps", type=_positive, default=3_000_000)
+    tr.add_argument("--steps", type=_positive, default=3_000_000,
+                    help="steps to train (with --resume: additional steps on top of the saved run)")
     tr.add_argument("--envs", type=_positive, default=8,
                     help="parallel simulations (default 8: fastest on 2 cores in our tests)")
     tr.add_argument("--seed", type=_seed, default=0)
@@ -115,6 +116,8 @@ def build_parser():
     pl.add_argument("--episodes", type=_positive, default=5)
     pl.add_argument("--seed", type=_seed, default=100, help="seed of the first episode")
     pl.add_argument("--json", metavar="FILE", help="also write the measurements as JSON")
+    pl.add_argument("--zero-actions", action="store_true",
+                    help="baseline: hold every joint at the start pose instead of running the policy")
     pl.add_argument("--model-dir", help="folder containing the Menagerie go1.xml")
     return parser
 
@@ -191,12 +194,12 @@ def _play(args):
     except ImportError as e:
         raise RewardError(f"{e.name} is missing: {train_hint()}") from None
     stage, results, _ = train.play(args.out, args.stage, video=args.video, episodes=args.episodes,
-                                   model_dir=args.model_dir, seed=args.seed)
-    print(f"stage: {stage}")
+                                   model_dir=args.model_dir, seed=args.seed, zero=args.zero_actions)
+    print(f"stage: {stage}" + (" (zero actions: baseline, not the policy)" if args.zero_actions else ""))
     for i, r in enumerate(results, 1):
-        print(f"episode {i}: " + json.dumps(r))
+        print(f"episode {i}: " + json.dumps(r, allow_nan=False))
     if args.json:
-        Path(args.json).write_text(json.dumps(results, indent=1))
+        Path(args.json).write_text(json.dumps(results, indent=1, allow_nan=False))
     return 0
 
 

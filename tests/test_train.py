@@ -394,3 +394,57 @@ def test_ctrl_c_while_the_workers_start_is_quiet(go1, tmp_path, delay):
         os.killpg(proc.pid, signal.SIGKILL)
         pytest.fail("no exit within 60 s")
     assert proc.returncode == 130 and "Traceback" not in err, err
+
+
+def test_velocity_is_in_the_heading_frame_so_turning_does_not_change_forward(go1):
+    """Same body-frame motion, robot turned 180 degrees: the reward must see the same 'forward'."""
+    import mujoco
+    from reward_check.state import make_state
+    model = load_model(go1, visuals=False)
+    q = model.key("home").qpos.copy()
+    v = np.zeros(model.nv)
+    v[0] = 0.4                                   # world +x while facing +x: forward
+    a = make_state(model, q, v)
+    q2 = q.copy()
+    q2[3:7] = [0, 0, 0, 1]                       # turned 180 degrees about z
+    v2 = v.copy()
+    v2[0] = -0.4                                 # world -x while facing -x: still forward
+    b = make_state(model, q2, v2)
+    assert a.base_lin_vel[0] == pytest.approx(0.4, abs=1e-9)
+    assert b.base_lin_vel[0] == pytest.approx(0.4, abs=1e-9)
+    assert b.base_lin_vel[1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_forward_stays_forward_when_tipped_past_vertical(go1):
+    """Past vertical the trunk's x axis points back; 'forward' must not flip as it crosses."""
+    import mujoco
+    from reward_check.state import make_state
+    model = load_model(go1, visuals=False)
+    out = []
+    for deg in (80, 100):
+        q = model.key("home").qpos.copy()
+        half = math.radians(deg) / 2
+        q[3:7] = [math.cos(half), 0, math.sin(half), 0]   # nose down about +y
+        v = np.zeros(model.nv)
+        v[0] = 0.3
+        out.append(make_state(model, q, v).base_lin_vel[0])
+    assert out[0] == pytest.approx(0.3, abs=1e-9) and out[1] == pytest.approx(0.3, abs=1e-9)
+
+
+def test_play_zero_actions_is_a_baseline_and_writes_valid_json(go1, tmp_path):
+    out = tmp_path / "r.json"
+    assert main(["play", str(TRAINED / "tip_up_hand_written"), "--zero-actions", "--episodes", "1",
+                 "--json", str(out), "--model-dir", str(go1)]) == 0
+    text = out.read_text()
+    assert "NaN" not in text
+    r = json.loads(text)[0]
+    assert r["seconds_on_front_feet_only"] == 0.0 and r["pitch_deg_on_front_feet_only"]["median"] is None
+    assert {"net_displacement_m", "path_m", "sideways_m"} <= set(r)
+
+
+def test_check_warns_when_every_pose_scores_below_zero(stages):
+    from reward_check.check import check
+    report = check("def reward(s):\n    return {'pitch': -abs(s.trunk_pitch - 1.2) - 0.1}\n", stages["tip_up"])
+    assert any(f["kind"] == "all_negative" and f["level"] == "yellow" for f in report["flags"])
+    fine = check(Path(GOOD).read_text(), stages["tip_up"])
+    assert not any(f["kind"] == "all_negative" for f in fine["flags"])

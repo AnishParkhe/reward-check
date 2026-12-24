@@ -131,9 +131,10 @@ says so; that is how `trained/tip_up_local_qwen7b` was made). The training folde
 | `reward.py`, `check.json` | the reward and what the check said about it |
 | `history.jsonl` | mean return and episode length after each PPO update |
 | `actor.pt`, `obs_norm.npz` | the acting network and the observation normaliser, as plain tensors and arrays: all `play` needs |
-| `policy.zip`, `vecnormalize.pkl` | everything `--resume` needs. These are pickles: resume only from folders you made yourself |
+| `policy.zip`, `vecnormalize.pkl` | everything `--resume` needs. These are pickles: use them with `--resume` or `--init-from` only from folders you made yourself |
 
-Progress is saved every 100,000 steps and on Ctrl-C. A folder that already holds a run needs
+Progress is saved every 100,000 steps and on Ctrl-C. With `--resume`, `--steps` is the number of
+additional steps, on top of what the folder already has. A folder that already holds a run needs
 `--resume` (same stage and reward) or `--overwrite`. `--init-from FOLDER` starts a new run from another
 run's network (how `trained/walk_warm_start` began from hold), and `--end-on-leg-contact` also ends
 an episode when a thigh, shin or hip touches the floor (recorded in `run.json`, and used by `play`). `--envs` (default 8) is the number of parallel
@@ -154,7 +155,7 @@ front feet alone and how long it took to get there, pitch on the front feet (min
 at 40° or more), net turn, distance travelled and how much of it was in the direction the nose
 points, front-foot lift-offs (steps), lowest head height, and which other body parts touched the
 floor. It takes the stage from `run.json`, refuses a reward that is not the one trained on, and
-writes nothing unless given `--json`. It runs the folder's `reward.py`, so replay only folders you
+writes nothing unless given `--json` or `--video`. It runs the folder's `reward.py`, so replay only folders you
 trust; it never opens the pickles.
 
 Each attempt is saved in `runs/<time>-<stage>/attempt-<k>/`, with the server, model and sampling
@@ -279,6 +280,9 @@ velocity and abduction angles in `walk`) shows up as `UNUSED` and goes untested.
 judgement calls: the step poses move at 0.3 m/s, so a reward aiming much slower will rank standing
 still above them.
 
+A reward whose every pose scores below 0 gets a yellow `ALL NEGATIVE` warning: training ends an
+episode when the robot falls, so with only penalties, falling early can pay.
+
 Each pose is a single snapshot chosen by hand. Step poses carry joint velocities: the lifted foot
 swings while the planted leg moves so that its foot does not slide. Handstands are placed with the
 centre of mass over the front feet; whether the robot can get into or hold them is what `train` tests.
@@ -346,5 +350,6 @@ Rendering uses EGL on headless Linux; the render tests are skipped where it is u
   [Gymnasium](https://github.com/Farama-Foundation/Gymnasium) (MIT). The local model,
   [Qwen2.5-Coder-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct), is Apache-2.0
   and is not included here.
-- The idea of having an LLM write reward code and then checking it comes from Eureka:
+- Having an LLM write reward code follows work such as Eureka, which refines rewards from training
+  feedback; the keyframe check before any training is this project's own step:
   <https://arxiv.org/abs/2310.12931>.

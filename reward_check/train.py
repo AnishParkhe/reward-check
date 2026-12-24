@@ -351,6 +351,10 @@ def _train(state, code, stage, out_dir, steps, n_envs, model_dir, seed, resume, 
     # interrupt cannot land half-way through their imports); a pending one is raised right after.
     blocking = n_envs > 1 and hasattr(signal, "pthread_sigmask")
     if blocking:
+        # Python 3.11/3.12 unblock SIGINT when the resource tracker first starts, which would undo
+        # the block below; start it first
+        from multiprocessing import resource_tracker
+        resource_tracker.ensure_running()
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
     try:
         venv = state["venv"] = vec_cls([factory(i) for i in range(n_envs)])
@@ -486,8 +490,8 @@ def episode(env, actor, seed, frames=None):
     min_head = math.inf
     lift_offs = {"FR": 0, "FL": 0}
     prev_contact = None
-    last_xy = env.data.xpos[env.trunk][:2].copy()
-    path = along_heading = 0.0
+    last_xy = start_xy = env.data.xpos[env.trunk][:2].copy()
+    path = along_heading = sideways = 0.0
     for t in range(EPISODE_STEPS):
         obs, r, fell, trunc, _ = env.step(actor.act(obs))
         total += r
@@ -507,7 +511,8 @@ def episode(env, actor, seed, frames=None):
         moved, last_xy = xy - last_xy, xy
         path += float(np.hypot(*moved))
         heading = m[:2, 0] / (np.linalg.norm(m[:2, 0]) + 1e-9)   # where the nose points, on the floor
-        along_heading += float(moved @ heading)
+        along_heading += float(moved @ heading)                       # summed: a turning robot's
+        sideways += abs(float(moved @ np.array([-heading[1], heading[0]])))   # "forward" keeps changing
         yaw = math.atan2(m[1, 0], m[0, 0])
         if yaw_prev is not None:
             yaw_total += (yaw - yaw_prev + math.pi) % (2 * math.pi) - math.pi
@@ -526,25 +531,37 @@ def episode(env, actor, seed, frames=None):
         if fell or trunc:
             break
     steps = t + 1
-    p = np.array(pitch_front_only) if pitch_front_only else np.array([math.nan])
+    end_xy = env.data.xpos[env.trunk][:2]
+    p = np.array(pitch_front_only)
+
+    def stat(fn):   # None (JSON null), not NaN, when it was never on its front feet alone
+        return round(float(fn(p)), 1) if len(p) else None
     return {"return": round(total, 2), "steps": steps, "fell": bool(fell),
             "seconds_to_front_feet_only": to_front_only,
             "seconds_on_front_feet_only": round(front_only * CONTROL_DT, 2),
-            "pitch_deg_on_front_feet_only": {"min": round(float(np.min(p)), 1),
-                                             "median": round(float(np.median(p)), 1),
-                                             "max": round(float(np.max(p)), 1),
-                                             "share_40_or_more": round(float(np.mean(p >= 40)), 2)},
+            "pitch_deg_on_front_feet_only": {"min": stat(np.min), "median": stat(np.median),
+                                             "max": stat(np.max),
+                                             "share_40_or_more": round(float(np.mean(p >= 40)), 2) if len(p) else None},
             "net_turn_deg": round(math.degrees(yaw_total), 1),
             "forward_m": round(float(env.data.qpos[0] - env.q0[0]), 3),
+            "net_displacement_m": round(float(np.hypot(*(end_xy - start_xy))), 2),
             "path_m": round(path, 2),
             "along_heading_m": round(along_heading, 2),
+            "sideways_m": round(sideways, 2),
             "front_foot_lift_offs": dict(lift_offs),
             "min_head_height_m": round(min_head, 3),
             # parts other than the feet that touched the floor, as a share of the episode's steps
             "share_of_steps_touching_floor": {k: round(v / steps, 3) for k, v in sorted(contacts.items())}}
 
 
-def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, record=False):
+class ZeroActor:
+    """Holds every joint at the start pose (action 0): the baseline a trained policy should beat."""
+
+    def act(self, obs):
+        return np.zeros(12)
+
+
+def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, record=False, zero=False):
     """Replay the policy in out_dir without exploration noise. Returns (stage, summaries, frames).
 
     Reads only run.json, reward.py, actor.pt and obs_norm.npz: no pickles. The stage comes from
@@ -565,7 +582,7 @@ def play(out_dir, stage=None, video=None, episodes=1, model_dir=None, seed=100, 
         raise ValueError(f"{out}/reward.py is not the reward this policy was trained on")
     if episodes < 1:
         raise ValueError("--episodes must be at least 1")
-    actor = Actor(out)
+    actor = ZeroActor() if zero else Actor(out)
     Env = make_env_class()
     env = Env(code, stage, model_dir, visuals=video is not None or record,
               end_on_leg_contact=bool(run.get("end_on_leg_contact", False)))

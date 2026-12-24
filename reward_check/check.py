@@ -154,6 +154,12 @@ def check(code, stage, timeout=5.0):
         what = "0" if zero else "same value"
         flag(f"UNUSED ({what} on every pose): {', '.join(names_)}", level="yellow", kind="unused")
 
+    finite = [t for t in totals.values() if t is not None]
+    if finite and max(finite) < 0:
+        flag("ALL NEGATIVE: every pose scores below 0. In training an episode ends when the robot "
+             "falls, so falling early would cut the penalties short; add a positive term for the goal "
+             "(or a bonus for staying up).", level="yellow", kind="all_negative")
+
     rows = [{"pose": p.name, "role": p.role, "description": p.description,
              "total": totals[p.name],
              "terms": {k: v if v is None or math.isfinite(v) else str(v)

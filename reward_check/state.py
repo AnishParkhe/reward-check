@@ -23,7 +23,8 @@ FIELDS = {
     "foot_height": ("dict, m", "keys 'FR', 'FL', 'RR', 'RL' (Front/Rear, Right/Left): clearance "
                     "under each foot, 0 = touching the floor"),
     "foot_contact": ("dict of bool", "same keys; True when foot_height < 0.01"),
-    "base_lin_vel": ("(vx, vy, vz), m/s", "trunk velocity in the world frame; +x is forward"),
+    "base_lin_vel": ("(vx, vy, vz), m/s", "trunk velocity in the heading frame: vx = forward (the way "
+                     "the nose points, seen from above), vy = to the left, vz = up"),
     "base_ang_vel": ("(wx, wy, wz), rad/s", "trunk angular velocity in the trunk frame; "
                      "+wy = nose moving down, +wx = right side moving down"),
     "joint_pos": ("dict, rad", "keys '<leg>_hip_joint' (abduction), '<leg>_thigh_joint', "
@@ -93,6 +94,15 @@ def state_from_data(model, data):
     level = math.hypot(r[2, 1], r[2, 2])
     heights = {leg: max(0.0, float(data.site_xpos[i][2]) - FOOT_RADIUS) for leg, i in ix.feet.items()}
     qpos, qvel = data.qpos, data.qvel
+    # heading: the trunk's x axis seen from above, reversed once tipped past vertical (where that
+    # axis points back), so "forward" stays the way the robot faces however it has turned
+    hx, hy = r[0, 0] * side, r[1, 0] * side
+    norm = math.hypot(hx, hy)
+    if norm < 1e-9:   # nose straight down: fall back on the trunk's z axis, which then points forward
+        hx, hy = r[0, 2], r[1, 2]
+        norm = math.hypot(hx, hy) or 1.0
+    hx, hy = hx / norm, hy / norm
+    vx, vy = float(qvel[0]), float(qvel[1])
     return State(
         trunk_pitch=math.atan2(-r[2, 0], side * level),
         trunk_roll=math.atan2(side * r[2, 1], side * r[2, 2]) if level > 1e-6 else 0.0,
@@ -100,7 +110,7 @@ def state_from_data(model, data):
         head_height=max(0.0, float(data.site_xpos[ix.head][2])),
         foot_height=heights,
         foot_contact={leg: h < CONTACT_HEIGHT for leg, h in heights.items()},
-        base_lin_vel=(float(qvel[0]), float(qvel[1]), float(qvel[2])),
+        base_lin_vel=(hx * vx + hy * vy, -hy * vx + hx * vy, float(qvel[2])),
         base_ang_vel=(float(qvel[3]), float(qvel[4]), float(qvel[5])),
         joint_pos={name: float(qpos[a]) for name, a, _ in ix.joints},
         joint_vel={name: float(qvel[d]) for name, _, d in ix.joints},

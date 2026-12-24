@@ -6,7 +6,8 @@ Everything here is unedited output of a **local** model, run on CPU with no clou
   `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` on Hugging Face (3-bit; the 4-bit file did not fit in the
   8 GB machine next to the scoring, see OPTIMIZATION.md).
 - Server: `llama-cpp-python` 0.3.38 through [`scripts/serve_local_llm.py`](../../scripts/serve_local_llm.py),
-  2 CPU threads, about 2 tokens per second, the server's default sampling settings.
+  2 CPU threads, about 2 tokens per second (observed, not logged), the server's default sampling
+  settings (temperature 0.8 in `llama-cpp-python` 0.3.38; `--temperature` was not set).
 - Command, once per stage, on 2026-12-24:
 
   ```sh
@@ -33,7 +34,11 @@ whole problem. It was not.
 | hold | 10 / 10 / 10 | 5 / 5 / 5 |
 | walk | error (`any()` called with two arguments) / error (`'bool' object is not iterable`) / 25 | 24 / 24 / 24 |
 
-No reward passed. Being shown the flags changed the count only once: in the original-prompt walk
+No reward passed. In three of the six runs (original-prompt tip_up, neutral-prompt tip_up and
+neutral-prompt walk) attempts 2 and 3 are byte-identical, so "the repair did not help" partly means
+the model repeated itself. The repair prompts were not saved; `reward-check run` rebuilds them from
+the previous attempt's code and flags (`build_repair_prompt`). None of this says anything about
+other models or settings. Being shown the flags changed the count only once: in the original-prompt walk
 run, the first two replies crashed and the third scored 25 red flags; everywhere else the later
 attempts kept the earlier mistakes. The original-prompt counts are as saved at the time; scored against today's
 keyframes, its `tip_up` replies get 6 red flags, the extra one from the `level_back_legs_tucked`

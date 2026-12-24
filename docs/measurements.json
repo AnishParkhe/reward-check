@@ -1,0 +1,44 @@
+{
+ "env_steps_per_s": {
+  "before": 1685.3840314228964,
+  "after": 4720.715960656136
+ },
+ "training": {
+  "2 simulations, default torch threads": {
+   "wall_s": 88.15738482400047,
+   "cpu_s": 110.27000000000044,
+   "peak_mb": 891.0859375
+  },
+  "4 simulations, 1 torch thread": {
+   "wall_s": 67.60019549000026,
+   "cpu_s": 90.2400000000016,
+   "peak_mb": 1398.50390625
+  },
+  "8 simulations, 1 torch thread (default)": {
+   "wall_s": 61.24169337499916,
+   "cpu_s": 91.25,
+   "peak_mb": 2414.26953125
+  },
+  "12 simulations, 1 torch thread": {
+   "wall_s": 57.0457351419991,
+   "cpu_s": 90.28999999999724,
+   "peak_mb": 3429.80078125
+  }
+ },
+ "play": {
+  "before": [
+   3.432586885001001,
+   3.610000000000582,
+   345.16796875
+  ],
+  "after": [
+   2.4195705089987314,
+   2.430000000000291,
+   254.12109375
+  ]
+ },
+ "policy_bytes": {
+  "before": 1133820,
+  "after": 190215
+ }
+}
